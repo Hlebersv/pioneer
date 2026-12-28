@@ -1,0 +1,52 @@
+{
+  "name": "pioneer",
+  "displayName": "Pioneer",
+  "version": "0.3.0",
+  "description": "Plan and review research swarms in Pi. Follow agents and inspect their results in a private web workspace.",
+  "private": true,
+  "license": "MIT",
+  "repository": "github:Hlebersv/pioneer",
+  "keywords": [
+    "pi-package",
+    "pi-extension"
+  ],
+  "type": "commonjs",
+  "main": "./src/index.ts",
+  "pi": {
+    "extensions": [
+      "./src/index.ts"
+    ],
+    "skills": [
+      "./skills"
+    ]
+  },
+  "engines": {
+    "node": ">=22"
+  },
+  "files": [
+    "bin",
+    "src",
+    "web",
+    "skills",
+    "dist/web.js",
+    "observe.ts",
+    "docs",
+    "domain.d.ts"
+  ],
+  "scripts": {
+    "build": "jiti scripts/build.ts",
+    "typecheck": "tsc --noEmit && tsc -p web --noEmit && tsc -p tsconfig.controls.json",
+    "test": "node --import jiti/register --test tests/*.test.ts",
+    "check": "npm run typecheck && npm run build && npm test",
+    "start": "jiti bin/pioneer.ts up",
+    "monitor": "jiti observe.ts",
+    "cli": "jiti bin/pioneer.ts"
+  },
+  "devDependencies": {
+    "@types/node": "22.19.19",
+    "jiti": "2.7.0",
+    "linkedom": "0.18.15",
+    "markdown-it": "15.0.3",
+    "typescript": "5.9.3"
+  }
+}

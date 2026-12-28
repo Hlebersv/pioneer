@@ -1,0 +1,12 @@
+{
+  "extends": "../tsconfig.json",
+  "compilerOptions": {
+    "module": "None",
+    "moduleResolution": "Classic",
+    "moduleDetection": "legacy",
+    "types": [],
+    "noEmit": true
+  },
+  "include": ["**/*.ts", "../src/shared/contracts.d.ts"],
+  "exclude": ["**/html.ts"]
+}

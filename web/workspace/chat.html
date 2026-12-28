@@ -1,0 +1,43 @@
+    <aside><header><strong>Sessions</strong><button id="new" disabled aria-haspopup="dialog" title="Start a separate chat in a local folder">+ New session</button></header>
+    <input id="filter" type="search" placeholder="Search sessions and tasks" aria-label="Search">
+    <div id="stats">Loading sessions…</div><div id="session-scopes" aria-label="Filter sessions"></div><nav id="sessions"></nav></aside>
+    <main>
+      <section id="head"></section><section id="resources"></section>
+      <section id="resource-list" hidden aria-label="Session resources"></section>
+      <section id="questions" hidden aria-label="Questions from Pi"></section>
+      <section id="fleet" hidden aria-label="Agent Fleet"></section>
+      <section id="work"></section>
+      <section id="child-chat" hidden aria-label="Subagent chat"></section>
+      <section id="chat" aria-label="Chat"></section>
+      <section id="message-queue" aria-live="polite" aria-label="Pending messages" hidden></section>
+      <footer hidden><div id="status" role="status"></div>
+      <form hidden><div id="completion" role="listbox" aria-label="Commands" hidden></div>
+      <textarea id="input" rows="3" aria-label="Pi message" aria-autocomplete="list" aria-controls="completion" placeholder="Message · / commands · ! shell · Shift+Enter for a new line"></textarea>
+      <div class="buttons"><button type="button" class="quiet" id="model">Model</button>
+      <button type="button" class="quiet" id="thinking">Thinking</button>
+      <button type="button" id="reviewer" class="quiet" aria-live="polite" disabled>Reviewer: N/A</button>
+      <button type="button" class="secondary" id="stop">Stop</button>
+      <button id="send">Send</button></div></form></footer>
+    </main>
+    <section id="widgets" aria-label="Session details">
+      <div class="rail-title"><strong>Session details</strong><button class="quiet" id="widget-refresh">Refresh</button><button id="widget-close" class="quiet" aria-label="Close details">×</button></div>
+      <div id="widget-body"></div>
+    </section>
+    <dialog id="new-session" aria-labelledby="new-heading" aria-describedby="new-description">
+      <h2 id="new-heading">New session</h2>
+      <p id="new-description">Start a blank chat in Pioneer. Your current session stays open.</p>
+      <label for="new-folder">Working folder</label>
+      <div class="folder-picker">
+        <select id="new-folder"></select>
+        <button id="new-browse" type="button" class="secondary">Path…</button>
+      </div>
+      <div id="new-path" dir="ltr"></div>
+      <label for="new-name">Session name <span class="muted">(optional)</span></label>
+      <input id="new-name" type="text" maxlength="100" placeholder="Use the first message as the title" autocomplete="off">
+      <p class="muted">Pi can run commands and load extensions in this folder. Choose a folder you trust.</p>
+      <div id="new-error" role="alert" class="error"></div>
+      <div class="new-actions">
+        <button type="button" class="secondary" id="new-cancel">Cancel</button>
+        <button type="button" id="new-start">Start chat</button>
+      </div>
+    </dialog>

@@ -1,0 +1,11 @@
+node_modules/
+*.tgz
+*.vsix
+.DS_Store
+.pi/
+.env
+.env.*
+test/tmp-*/
+tests/tmp-*/
+dist/*
+!dist/web.js
