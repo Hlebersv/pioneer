@@ -20,7 +20,12 @@ function fixture(proposal=plan){
   const ctx={mode:'tui',cwd:'/demo',isIdle:()=>true,sessionManager:{getSessionId:()=>session},
     model:{provider:'test',id:'local'},modelRegistry:{getAvailable:()=>[],streamSimple(_model,input){
       prompts.push(input);
-      return {result:async()=>({stopReason:'stop',content:[{type:'text',text:prompts.length===1?JSON.stringify(proposal):'Use run-1 as baseline'}]})};
+      const text=prompts.length===1?JSON.stringify(proposal):'Use run-1 as baseline';
+      return {async *[Symbol.asyncIterator](){
+        yield {type:'thinking_delta',delta:'private'};
+        yield {type:'text_delta',delta:'hidden',redacted:true};
+        yield {type:'text_delta',delta:text};
+      },result:async()=>({stopReason:'stop',content:[{type:'text',text}]})};
     }},ui:{notify(){},confirm(_title,detail){previews.push(detail);return true;}}};
   const rpc=registerResearch(pi);
   events.on('subagents:rpc:v1:request',({method,requestId,params})=>{
@@ -37,7 +42,12 @@ function fixture(proposal=plan){
 
 test('terminal /research previews the actual assignments, collects early results and synthesizes exactly once',async()=>{
   const f=fixture();
+  const progress=[];
+  f.events.on('pioneer:research-live',event=>progress.push(event.text));
   await f.run();
+  assert.ok(progress.some(text=>text.includes('Compare loss')));
+  assert.equal(progress.at(-1),'');
+  assert.doesNotMatch(progress.join(''),/private|hidden|"lanes"/);
   assert.equal(f.spawns.length,2);
   assert.equal(f.previews.length,1);
   for(const p of f.spawns)assert.ok(f.previews[0].includes(p.task));
@@ -51,6 +61,7 @@ test('terminal /research previews the actual assignments, collects early results
   finish({runId:'run-2',summary:'Duplicate'});
   await new Promise(resolve=>setImmediate(resolve));
   assert.equal(f.prompts.length,2);
+  assert.ok(progress.includes('Use run-1 as baseline'));
   const synthesis=f.prompts[1];
   assert.match(synthesis.systemPrompt,/# Swarm Director/);
   assert.match(synthesis.messages[0].content,/Early result/);

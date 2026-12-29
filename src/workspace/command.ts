@@ -2,7 +2,7 @@
 
 // Only interactive Pi may start a workspace inside its process. Never expose
 // this lifecycle command to an attached client or invoke it on session start.
-function registerWorkspace(pi) {
+function registerWorkspace(pi,observe?) {
   let page:{address:string;key:string;close():Promise<void>} | undefined;
   let opening=false,generation=0;
   async function stop(){
@@ -29,11 +29,11 @@ function registerWorkspace(pi) {
       opening=true;
       try {
         const ok=await ctx.ui.confirm('Enable interactive web workspace?',
-          'Anyone with the key and loopback access can view your Pi sessions, create chats, run Pi tools and answer prompts. Only use a trusted browser. For VM access use an SSH tunnel.');
+          'Anyone with the key and loopback access can view your Pi sessions and this terminal’s live replies, create chats, run Pi tools and answer prompts. Only use a trusted browser. For VM access use an SSH tunnel.');
         if(!ok || current!==generation) return;
         if(!page){
           const {startWorkspace}=require('./server');
-          const started=await startWorkspace({port,cwd:ctx.cwd,preferredSession:ctx.sessionManager?.getSessionId(),onClose:()=>{if(page===started) page=undefined;}});
+          const started=await startWorkspace({port,cwd:ctx.cwd,observe,preferredSession:ctx.sessionManager?.getSessionId(),onClose:()=>{if(page===started) page=undefined;}});
           if(current!==generation) return started.close();
           page=started;
         }

@@ -47,7 +47,9 @@ Prefer manual control? Type `/fleet` in Chat and choose **New swarm** or **Team*
 
 *Screenshots use simulated training data.*
 
-[User guide](docs/guide.md) · [Bridge protocol](docs/protocol.md) · [Skills](skills) · [MIT](LICENSE)
+[User guide](docs/guide.md) · [Bridge protocol](docs/protocol.md) · [Skills](skills) · [MIT + No Capture License (MITNC-1.1)](LICENSE)
+
+Pioneer is source-available under [MITNC-1.1](https://github.com/the-shop/mitnc). Previously released versions retain their original licenses. Third-party components retain their own licenses, including [markdown-it](web/vendor/markdown-it.LICENSE).
 
 ## Development
 

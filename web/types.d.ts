@@ -11,7 +11,9 @@ type DeskById = {
 type DeskLookup = <K extends string>(id: K) => K extends keyof DeskById ? DeskById[K] : DeskElement;
 type DeskMessage = {type:string; id?:string; [key:string]:unknown};
 type ViewFrame = {teamReply?:boolean; id?:string; request?:number; [key:string]:unknown};
+type LiveResearch = {label:string; text:string}[];
 type LivePreview = {
+  research?:LiveResearch;
   id:string; text:string; summary:string; thinking:boolean;
   tools:{name:string;preparing:boolean;input:string;output:string}[];
 };
@@ -38,6 +40,7 @@ type WorkspaceChat = {
 };
 type WorkspaceState = ViewFrame & {
   selected:string; sessions:WorkspaceSession[]; fleet?:AgentCard[]; starting?:boolean; attaching?:string;
+  watching?:boolean; research?:LiveResearch;
   issue?:string; chat:WorkspaceChat[]; activity?:WorkspaceChat[]; partial?:string;
   jobs?:WorkspaceJob[]; reports?:{id?:string;title:string;text:string}[]; lensStatus?:string; bgStatus?:string;
   links:number; more?:boolean; offset?:number; resourceVersion?:number; hasFiles?:boolean;

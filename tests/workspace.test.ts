@@ -8,7 +8,7 @@ const {startWorkspace}=require('../src/workspace/server');
 const os=require('node:os');
 const piBinary=path.join(os.homedir(),'.pi','agent','bin','pi');
 
-async function fixture(t){
+async function fixture(t,options={}){
   // Keep the socket path independent of the checkout or unpacked release path.
   const root=await fs.mkdtemp(path.join(os.homedir(),'pioneer-test-'));
   const previous={HOME:process.env.HOME,PI_CODING_AGENT_DIR:process.env.PI_CODING_AGENT_DIR,TMPDIR:process.env.TMPDIR};
@@ -31,7 +31,7 @@ async function fixture(t){
   const runs=path.join(root,`pi-subagents-uid-${process.getuid()}`,'async-subagent-runs','run');
   await fs.mkdir(runs,{recursive:true});
   await fs.writeFile(path.join(runs,'status.json'),JSON.stringify({sessionId:file,runId:'demo',mode:'single',state:'completed',agent:'Test agent',startedAt:1,finalOutput:'Agent reply'}));
-  server=await startWorkspace({port:0,cwd:root});
+  server=await startWorkspace({port:0,cwd:root,...options});
   const signal=AbortSignal.timeout(8000);
   const {origin}=new URL(server.address);
   const post=(route,key,payload={},from=origin)=>fetch(`${origin}/${route}`,{method:'POST',signal,
@@ -74,6 +74,42 @@ async function enter(connection){
   await send({requestId:dialog.requestId,value:true},'dialog');
   return until(f=>f.sessions);
 }
+
+test('terminal public text streams on the authorized Web channel before Connect, with no control rights',async t=>{
+  const {EventEmitter}=require('node:events');
+  const {createBridge}=require('../src/bridge/server');
+  const pi=new EventEmitter();
+  pi.events=new EventEmitter();
+  const bridge=createBridge(pi,undefined);
+  t.after(()=>bridge.dispose());
+  const ctx={mode:'tui',sessionManager:{getSessionId:()=>'fixture'}};
+  const {connect}=await fixture(t,{preferredSession:'fixture',observe:bridge.observe});
+  const c=await connect();
+  const initial=await enter(c);
+  assert.equal(initial.watching,true);
+  assert.equal(initial.sessions.find(s=>s.id==='fixture').managed,false);
+  const state=await c.send({action:'state',watch:true},'board');
+  assert.equal(state.connected,false);
+  await assert.rejects(c.send({action:'message',text:'not authorized'},'board'),/Connect/);
+  const emit=(type,delta)=>pi.emit('message_update',{type:'message_update',assistantMessageEvent:{type,delta}},ctx);
+  const samples:number[]=[];
+  const count=process.env.PIONEER_BENCH?100:4;
+  for(let i=0;i<count;i++){
+    const start=performance.now();
+    emit('text_delta','x');
+    const frame=await c.until(frame=>frame.stream || frame.partial);
+    samples.push(performance.now()-start);
+    assert.deepEqual(frame,{stream:true,id:'fixture',offset:i,delta:'x'});
+  }
+  samples.sort((a,b)=>a-b);
+  const ms=p=>samples[Math.ceil(count*p)-1].toFixed(2);
+  t.diagnostic(`Terminal event → loopback HTTP reader (${count} samples): p50 ${ms(.5)} ms, p99 ${ms(.99)} ms`);
+  emit('thinking_delta','not public');
+  const status=await c.until(f=>f.activity?.length);
+  assert.doesNotMatch(JSON.stringify(status),/not public/);
+  pi.emit('message_end',{type:'message_end',message:{role:'assistant'}},ctx);
+  await c.until(f=>f.sessions && f.partial==='');
+});
 
 test('workspace: no separate terminal endpoint, even with an authorized channel',async t=>{
   const {connect,origin}=await fixture(t);
@@ -301,9 +337,9 @@ test('closing the Web stream hands current and later reviews back to Pi until re
   const folder=path.join(root,'.pi','vsc');
   await fs.mkdir(folder,{recursive:true,mode:0o700});
   const signal=AbortSignal.timeout(6000);
-  let post;
+  let post:(frame:Wire)=>void;
   const server=require('node:net').createServer(socket=>{
-    post=frame=>socket.write(JSON.stringify(frame)+'\n');
+    post=frame=>socket.write(`${JSON.stringify(frame)}\n`);
     require('node:readline').createInterface({input:socket}).on('line',line=>{
       if(line.startsWith('bridge '))return post({type:'connected',version:1,pid:process.pid,file,sessionId:id,
         capabilities:['stream.v1','review-display.v1']});
@@ -316,7 +352,7 @@ test('closing the Web stream hands current and later reviews back to Pi until re
     });
   });
   t.after(()=>server.close());
-  server.listen(path.join(folder,identity(id,file)+'-'+process.pid+'-abcdef12.sock'));
+  server.listen(path.join(folder,`${identity(id,file)}-${process.pid}-abcdef12.sock`));
   await once(server,'listening',{signal});
   const c=await connect();
   await enter(c);

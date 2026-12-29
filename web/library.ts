@@ -78,7 +78,7 @@ function createLibraryComponent({ $, el, ask, lab }) {
           }
         } else body.textContent = data.text || 'Empty output.';
         if (data.clipped) body.append(el('small', '', '\nPartial preview'));
-        body.scrollTop = follow && ticket > 1 ? body.scrollHeight : scroll;
+        body.scrollTop = follow && (ticket > 1 || item.type==='Command') ? body.scrollHeight : scroll;
       } catch (e) {
         if (ticket === seq) {
           body.textContent = e.message;
@@ -129,7 +129,7 @@ function createLibraryComponent({ $, el, ask, lab }) {
         type: `${datasets.length} datasets`,
       });
     if (!agent && tokens && (!query || 'tokens by agent'.includes(query)))
-      visible.push({ key: 'usage', name: 'Tokens by agent', group: 'charts', type: 'Chart' });
+      visible.unshift({ key: 'usage', name: 'Tokens by agent', group: 'charts', type: 'Chart' });
     const keep = new Set<string>(),
       positions = new Map([
         [calls, 0],
@@ -207,7 +207,9 @@ function createLibraryComponent({ $, el, ask, lab }) {
       session = state.id;
     }
     const nodes = [state.main, ...state.nodes, ...(state.contributions || [])].filter(Boolean);
-    const next = nodes.flatMap(n => (n.artifacts || []).map(f => ({ ...f, owner: n.key, title: n.title })));
+    const next = nodes.flatMap(n => (n.artifacts || []).map(f => ({
+      ...f, owner:n.key, title:n.title, order:f.at || f.ended || n.ended || n.started || 0,
+    })));
     tokens = state.nodes.some(n => Number.isFinite(n.tokens));
     filtered = state.filteredOutputs || 0;
     const signature = JSON.stringify([next, tokens, filtered]);
@@ -220,16 +222,8 @@ function createLibraryComponent({ $, el, ask, lab }) {
       return;
     }
     stamp = signature;
-    // Keep the first visible disclosure in place when new calls are prepended.
-    const pane = $('runs').hidden ? $('artifacts') : $('runs');
-    const top = pane.scrollTop;
-    const edge = top > 0 ? pane.getBoundingClientRect().top : 0;
-    const anchor =
-      top > 0 && [...pane.querySelectorAll('details')].find(row => row.getBoundingClientRect().bottom > edge);
-    const before = anchor && anchor.getBoundingClientRect().top;
-    entries = next.sort((a, b) => (b.at || 0) - (a.at || 0));
+    entries = next.sort((a,b)=>a.order-b.order);
     draw();
-    if (anchor && anchor.isConnected) pane.scrollTop = top + anchor.getBoundingClientRect().top - before;
   }
   search.oninput = draw;
   function focus(key: string) {

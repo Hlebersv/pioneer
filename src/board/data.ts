@@ -75,7 +75,7 @@ async function readFile(dir, name, max, tail = false, offset = 0, png = false) {
   }
 }
 
-function recordTool(files, index, call, result, key) {
+function recordTool(files, index, call, result, key, at = call.at) {
   if (
     result.isError !== false ||
     result.result?.isError === true ||
@@ -101,6 +101,7 @@ function recordTool(files, index, call, result, key) {
   files.push({
     index,
     key,
+    at,
     name: clean(args.path).slice(0, 320),
     type,
     body: clean(raw).slice(0, 32768),
@@ -293,7 +294,7 @@ function parseEvents(run, chunk, previous) {
       );
       if (body.trim()) {
         feed.push({ index, at, kind: 'Message', body: text(body) });
-        answers.set(index, { body, final: e.message.stopReason === 'stop' });
+        answers.set(index, { body, at, final: e.message.stopReason === 'stop' });
       }
     }
     if (e.type === 'tool_execution_start' && e.toolCallId) {
@@ -323,7 +324,7 @@ function parseEvents(run, chunk, previous) {
     const call = pending.get(key);
     pending.delete(key);
     if (['write', 'edit'].includes(call.toolName))
-      recordTool(files, index, call, saved ? { result: e.message, isError: e.message.isError } : e, key);
+      recordTool(files, index, call, saved ? { result: e.message, isError: e.message.isError } : e, key, at);
   }
   return {
     feed,
@@ -383,7 +384,7 @@ async function collect(records, live = false) {
         n.artifacts.push({ key, name, type, ...meta });
       }
       for (const f of history.files)
-        if (f.index === n.index) add(f.name, f.type, () => ({ text: f.body, clipped: f.clipped }), f.key);
+        if (f.index === n.index) add(f.name, f.type, () => ({ text: f.body, clipped: f.clipped }), f.key, {at:f.at});
       if(n.active && history.writing?.has(n.index))n.writing=clean(history.writing.get(n.index));
       const answer = history.answers?.get(n.index);
       const output = snapshot || answer?.body || recent;
@@ -392,6 +393,7 @@ async function collect(records, live = false) {
         if (snapshot || (answer?.final && ['complete', 'completed'].includes(n.status)))
           kind = 'Final output';
         add(kind, kind, () => ({ text: output, clipped: output.length > 65536 }), undefined, {
+          at: n.ended || answer?.at || record?.updated || n.started,
           revision: digest(output),
         });
         // recentOutput mixes CLI diagnostics, commands and tool results.
@@ -433,7 +435,7 @@ async function collect(records, live = false) {
             return { text: clean(data.body), clipped: data.start > 0 };
           },
           undefined,
-          { revision: `${info.ino}:${info.size}:${info.mtimeMs}` }
+          { at:info.mtimeMs, revision: `${info.ino}:${info.size}:${info.mtimeMs}` }
         );
     }
   return { nodes, feed: feed.sort((a, b) => a.at - b.at).slice(-80), catalog };
@@ -598,7 +600,7 @@ function boardLibrary() {
         const artifacts = row.files.map((file, i) => {
           const ref = JSON.stringify([key, i, file.name]);
           next.set(ref, file);
-          return { key: ref, name: file.name, type: file.type, ...file.meta };
+          return { key: ref, name: file.name, type: file.type, at:file.at || msg.timestamp, ...file.meta };
         });
         groups.push({
           key,

@@ -6,7 +6,7 @@ export class FleetChannel {
   declare pipe:import('node:net').Socket;
   declare pending:Map<string,RpcCall>;
   declare closed:boolean;
-  constructor(pipe,onMcp,onFleetChange,onSummary,onReview?) {
+  constructor(pipe,onMcp,onFleetChange,onSummary,onReview?,onResearch?) {
     this.pipe = pipe;
     this.pending = new Map();
     pipe.setEncoding('utf8');
@@ -17,6 +17,7 @@ export class FleetChannel {
       for (const line of lines) {
         let reply;
         try { reply = JSON.parse(line); } catch { continue; }
+        if (reply?.event==='research') { onResearch?.(reply.frame); continue; }
         if (reply?.event==='review') { onReview?.(reply.sessionId,reply.review); continue; }
         if (reply?.event==='summary') { onSummary?.(reply.delta); continue; }
         if (reply?.event === 'fleet-changed') { onFleetChange?.(); continue; }

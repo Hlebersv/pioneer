@@ -47,8 +47,8 @@ function graphBody() {
   </div>
   <div id="thoughts">
     <details id="context"><summary id="agent-meta">Agent details</summary><div id="inspector"></div></details>
-    <div id="result-preview"></div>
     <div id="feed" role="log" aria-label="Live messages" aria-live="polite"></div>
+    <div id="result-preview"></div>
     <div id="stream-preview" hidden aria-label="Live generation"></div>
   </div>
   <div id="runs" hidden>

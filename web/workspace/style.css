@@ -243,7 +243,7 @@ main.fleet-mode #resources, main.fleet-mode #chat, main.fleet-mode #work, main.f
 .answer-option input { margin:2px; accent-color:var(--accent) }
 .answer-option span { display:block; white-space:pre-wrap }
 .answer-bar { display:flex; align-items:center; justify-content:space-between; gap:8px; flex-wrap:wrap }
-.streaming .body { white-space:pre-wrap; overflow-wrap:anywhere }
+.streaming .body, .research-live .body { white-space:pre-wrap; overflow-wrap:anywhere }
 .fleet-plan textarea { resize:vertical; max-height:35vh }
 .lane { display:grid; grid-template-columns:minmax(0,2fr) minmax(0,3fr) auto; gap:5px; margin-bottom:12px }
 .lane input { grid-column:1/-1 }

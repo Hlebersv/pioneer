@@ -164,17 +164,60 @@ export class Dashboard {
     },25);
   }
 
+  private origin?:{id:string;partial:string;thinking:boolean;summary:string};
+  private research=new Map<string,Map<string,{label:string;text:string}>>();
+
+  observe(frame:Wire) {
+    const id=String(frame.id);
+    const client=this.clients.get(id);
+    if(frame.research){
+      if(!client || client.closed)this.researchUpdate(frame);
+      return;
+    }
+    const last=this.origin;
+    const partial=String(frame.partial || '');
+    this.origin={id,partial,thinking:!!frame.thinking,summary:String(frame.summary || '')};
+    if(client && !client.closed)return;
+    if(last && last.partial===partial && last.thinking===this.origin.thinking && last.summary===this.origin.summary)return;
+    if(!this.authorized || this.disposed || this.selected!==id)return;
+    if(last?.partial && !partial)this.queueRefresh();
+    if(last && last.thinking===this.origin.thinking && last.summary===this.origin.summary &&
+       partial.startsWith(last.partial) && this.delta(id,last.partial.length,partial.slice(last.partial.length)))return;
+    this.changed({urgent:true});
+  }
+
+  private researchUpdate(frame) {
+    const {id,key,label,text}=frame;
+    const drafts=this.research.get(id) || new Map();
+    if(typeof key!=='string' || typeof label!=='string' || typeof text!=='string')return;
+    if(!text)drafts.delete(key);
+    else drafts.set(key,{label,text});
+    if(drafts.size)this.research.set(id,drafts);
+    else this.research.delete(id);
+    if(this.authorized && this.selected===id && this.sentSession===id)
+      this.broadcast({researchStream:true,id,research:[...drafts.values()]});
+  }
+
+  private delta(id:string,offset:number,delta:string) {
+    if(!this.last || this.sentSession!==id || this.sentOffset!==offset)return false;
+    this.sentOffset+=delta.length;
+    this.broadcast({stream:true,id,offset,delta});
+    return true;
+  }
+
   changed(event) {
     if (this.disposed || !this.views.size || !this.authorized) return;
     if (event?.fleet) { this.queueRefresh(); return; }
+    if (event?.research) {
+      if(this.clients.get(event.frame.id)===event.research)this.researchUpdate(event.frame);
+      return;
+    }
     if (event?.stream) {
       const client = event.stream;
       if (this.selected!==client.id || this.clients.get(client.id)!==client) return;
-      if (!this.timer && this.last && this.sentOffset===event.offset && this.sentSession===client.id) {
-        this.sentOffset+=event.delta.length;
-        this.broadcast({stream:true,id:client.id,offset:event.offset,delta:event.delta});
-        return;
-      }
+      if (this.delta(client.id,event.offset,event.delta)) return;
+      this.render();
+      return;
     }
     if (event?.urgent) { this.render(); return; }
     this.timer ??= setTimeout(()=>{
@@ -221,6 +264,9 @@ export class Dashboard {
     const selected = this.selected;
     const pi = this.clients.get(selected);
     const row = this.row(selected,pi);
+    for(const id of this.research.keys()){
+      if(id!==this.origin?.id && (!this.clients.has(id) || this.clients.get(id).closed))this.research.delete(id);
+    }
     let messages = pi?.chat || row?.chat || [];
     if (pi?.bridge || (pi?.closed && row && (pi.handedOff || row.mtime >= pi.mtime))) {
       messages = row?.chat || [];
@@ -247,14 +293,18 @@ export class Dashboard {
       const at=messages.lastIndexOf(msg);
       return {...shown,outputs:result.map((item,index)=>({key:`result:${at}:${index}`,title:item.title,kind:item.kind}))};
     });
-    const view = {sessions,selected,issue:this.issue,chat,
+    const origin=(!pi || pi.closed) && this.origin?.id===selected ? this.origin : undefined;
+    const activity=origin ? (origin.thinking || origin.summary ?
+      [{role:'thinking',running:origin.thinking,text:origin.summary}] : []) : (pi?.liveActivity() || []).map(display);
+    const view = {sessions,selected,issue:this.issue,chat,watching:!!origin,
+      research:[...(this.research.get(selected)?.values() || [])],
       ...snapshot(pi),
       attaching:[...this.starting].find(client=>client.bridge)?.id,
       links:this.resources.links.length,hasFiles:this.resources.candidates.length > 0,
       reviewer:pi?.reviewer.view(),usage:selectedUsage(row,pi),
       commands:catalog(pi?.commands,pi?.bridge && !pi.closed),mcp:pi?.mcp || {},catalogError:pi?.catalogError,
-      resourceVersion:this.resources.version,activity:(pi?.liveActivity() || []).map(display),
-      more:messages.length > this.limit,offset:Math.max(0,messages.length-this.limit),partial:pi?.partial,
+      resourceVersion:this.resources.version,activity,
+      more:messages.length > this.limit,offset:Math.max(0,messages.length-this.limit),partial:origin?.partial ?? pi?.partial,
       fleet,
       jobs,reports,bgStatus:pi?.bgStatus,lensStatus:pi?.lensStatus,starting:this.starting.size > 0};
     const json = JSON.stringify(view);

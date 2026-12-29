@@ -99,7 +99,9 @@ function sessionCard(s, search) {
     toggle.setAttribute('aria-expanded',String(open));
     header.append(toggle);
   }
-  const mode=s.managed?(s.bridge?'Bridge':'RPC'):s.terminal?'Terminal':'History';
+  const source=s.terminal?'Terminal':'History';
+  const client=s.bridge?'Bridge':'RPC';
+  const mode=s.managed?client:source;
   const date=s.mtime?new Date(s.mtime).toLocaleString('en-US'):'';
   const title=[s.title,s.cwd,[mode,s.busy?'Running':'',date].filter(Boolean).join(' · ')].filter(Boolean).join('\n');
   const select=button('',title,()=>{
@@ -480,18 +482,19 @@ function drawChat(switched) {
     const block = node('div',`message ${msg.role}`);
     if (msg.streaming) block.classList.add('streaming');
     const body = node('div','body');
-    if (window.piMarkdown) window.piMarkdown(body,msg.text,target=>send('open',{target}));
+    if (!msg.streaming && window.piMarkdown) window.piMarkdown(body,msg.text,target=>send('open',{target}));
     else body.textContent = msg.text;
     block.append(node('div','caption',msg.role==='user'?'You':'Pi'),body);
     fragment.append(block);
   }
-  if (!messages.length && current) {
+  if (!messages.length && !state.research?.length && current) {
     const empty = node('div','message muted');
     empty.append(node('strong','',current.managed ? 'Ready for your first message' : 'No messages yet.'));
     if (current.cwd) empty.append(node('p','',`Working folder: ${current.cwd}`));
     fragment.append(empty);
   }
   chat.replaceChildren(fragment);
+  drawResearch();
   measureToolPreviews();
   chat.dataset.size = String(state.chat.length);
   if (switched || bottom) chat.scrollTop = chat.scrollHeight;
@@ -499,20 +502,35 @@ function drawChat(switched) {
   else chat.scrollTop = top;
 }
 
+function drawResearch() {
+  const chat=$('chat');
+  const rows=chat.querySelectorAll('.research-live');
+  for(const [index,item] of (state.research || []).entries()){
+    const row=rows[index] || node('div','message assistant research-live');
+    if(!rows[index]){
+      row.append(node('div','caption'),node('div','body'));
+      chat.append(row);
+    }
+    row.firstElementChild.textContent=item.label;
+    row.lastElementChild.textContent=item.text;
+  }
+  for(let i=state.research?.length || 0;i<rows.length;i++)rows[i].remove();
+}
+
 // Project only content already intended for display. Do not send history,
 // provider payloads, arbitrary arguments or drafts to the graph frame.
 function publishPreview() {
   if(!workspace.preview || !state?.selected)return;
   const activity=state.activity || [];
-  const thinking=activity.find(item=>item.role==='thinking' && item.running);
+  const thinking=activity.find(item=>item.role==='thinking' && (item.running || item.text));
   const tools=activity.filter(item=>item.role==='tool' && !item.excluded && (item.preparing || item.running))
     .slice(-5).map(item=>({
       name:item.text || 'tool',preparing:!!item.preparing,
       input:['bash','codemode','write','edit'].includes(item.text)?item.source?.slice(-2000) || '':'',
       output:item.output?.slice(-2000) || ''
     }));
-  workspace.preview({id:state.selected,text:state.partial?.slice(-8000) || '',
-    summary:thinking?.text?.slice(-4000) || '',thinking:!!thinking,tools});
+  workspace.preview({id:state.selected,research:state.research,text:state.partial?.slice(-8000) || '',
+    summary:thinking?.text?.slice(-4000) || '',thinking:!!thinking?.running,tools});
 }
 
 function streamText(frame) {
@@ -532,7 +550,8 @@ function streamText(frame) {
   }
   // Diff frames do not rebuild earlier messages or the fleet. Full snapshots
   // restore rich Markdown, including when a turn ends.
-  body.textContent = state.partial;
+  if(body.lastChild?.nodeType===3) (body.lastChild as Text).appendData(frame.delta);
+  else body.textContent=state.partial;
   lastChat = undefined;
   if (bottom) chat.scrollTop = chat.scrollHeight;
 }
@@ -575,12 +594,13 @@ function draw(switched = false) {
   const workKey = JSON.stringify([current?.id,current?.managed,current?.tasks,current?.agents,
     state.fleet?.map(n=>n.key),focusTask,state.issue]);
   if (lastWork !== workKey) { lastWork = workKey; drawWork(); }
-  const chatKey = JSON.stringify([state.chat,state.partial,state.activity,state.more]);
+  const chatKey = JSON.stringify([state.chat,state.partial,state.activity,state.more,state.research]);
   if (switched || lastChat !== chatKey) { lastChat = chatKey; drawChat(switched); }
   $('new').disabled = !!state.starting;
   $('new').textContent = state.starting ? 'Starting…' : '+ New session';
   const live = (state.activity || []).some(item => item.role === 'thinking');
   let status = current?.terminal ? 'Connect to terminal Pi or send a message to attach.' : 'Send to resume this session.';
+  if(state.watching)status='Live terminal output · Connect to send messages';
   if (current && state.attaching===current.id) status = 'Approve the connection in terminal Pi…';
   else if (current?.transferring) status = 'Transferring to terminal…';
   else if (current?.readOnly) status = 'Read-only · Session transferred to terminal.';
@@ -654,6 +674,16 @@ workspace.listen(data => {
     }
     return;
   }
+  if(data.researchStream){
+    if(!state || state.selected!==data.id)return;
+    state.research=data.research as LiveResearch;
+    const chat=$('chat');
+    const follow=chat.scrollHeight-chat.scrollTop-chat.clientHeight<60;
+    publishPreview();
+    drawResearch();
+    if(follow)chat.scrollTop=chat.scrollHeight;
+    return;
+  }
   if (data.stream) { streamText(data); return; }
   if (data.answerResult) { questions.result(data as Parameters<typeof questions.result>[0]); return; }
   if (data.newSession) {
@@ -712,7 +742,7 @@ workspace.listen(data => {
   if(host && data.host) {host.hidden=false;host.title=host.textContent=String(data.host);}
   const switched = state?.selected !== data.selected;
   const hadAgents = !!state?.sessions?.find(s=>s.id===state.selected)?.agents.length;
-  const firstView = !state?.sessions?.length;
+  const firstView = !state?.selected;
   const refreshList = resource && state?.resourceVersion !== data.resourceVersion;
   state = data as WorkspaceState;
   current = state.sessions.find(s => s.id === state.selected);
@@ -735,7 +765,7 @@ workspace.listen(data => {
   const active = current?.agents?.length || 0;
   const started = !switched && !hadAgents && active>0;
   if (current && $('tab-fleet') && (data.revealFleet ||
-      (firstView && (active || state.fleet?.length)) ||
+      firstView ||
       (started && !input.value.trim() && !current.waiting && !current.questionCount))) {
     send('graph');
   }

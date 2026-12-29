@@ -124,6 +124,19 @@ function createBridge(pi,reviews,research?) {
   let summary='',compactState:ChatRow;
   const questions = createQuestions(pi,items=>send({type:'questions',items}));
   let textOnly = false, previous = '', fleetTimer:NodeJS.Timeout;
+  // A workspace explicitly opened by this terminal can observe its public
+  // reply before the separate, interactive Bridge approval. No tools or RPC.
+  let viewer:{id:string; publish:(data:Wire)=>void};
+  function observe(id:string,publish:(data:Wire)=>void) {
+    const current=viewer={id,publish};
+    publish({id,partial,thinking,summary:clean(summary)});
+    return ()=>{if(viewer===current)viewer=undefined;};
+  }
+  pi.events?.on('pioneer:research-live',frame=>{
+    if(!frame?.id)return;
+    if(viewer?.id===frame.id)viewer.publish(frame);
+    if(peer?.approved && peer.sessionId===frame.id)send({type:'research',...frame});
+  });
   for (const name of FLEET_EVENTS) pi.events?.on(name,()=>{
     if (!peer?.approved || fleetTimer) return;
     fleetTimer = setTimeout(()=>{
@@ -146,6 +159,7 @@ function createBridge(pi,reviews,research?) {
   function publish() {
     clearTimeout(timer);
     timer = undefined;
+    if (viewer) viewer.publish({id:viewer.id,partial,thinking,summary:clean(summary)});
     if (!peer?.approved) return;
     try {
       const {ctx} = peer;
@@ -167,7 +181,7 @@ function createBridge(pi,reviews,research?) {
   }
 
   function schedule(delta=false) {
-    if (!peer?.approved) return;
+    if (!peer?.approved && !viewer) return;
     textOnly = timer ? textOnly && delta : delta;
     if (timer) return;
     timer = setTimeout(publish,FRAME_MS);
@@ -177,6 +191,7 @@ function createBridge(pi,reviews,research?) {
   function dispose() {
     clearTimeout(timer);
     clearTimeout(fleetTimer);
+    viewer=undefined;
     questions.clear();
     queue.clear();
     timer = fleetTimer = undefined;
@@ -197,12 +212,13 @@ function createBridge(pi,reviews,research?) {
 
   function activity(e,ctx) {
     if (ctx?.mode!=='tui') return;
+    if(viewer && viewer.id!==ctx.sessionManager?.getSessionId())viewer=undefined;
     try {
       if (e.type==='ui_prompt_start') waiting = true;
       if (e.type==='ui_prompt_end') waiting=false;
       if (e.type==='provider_stream_event') {
         const delta=summaryDelta(e);
-        if (!delta || !peer?.approved || compactState?.running) return;
+        if (!delta || (!peer?.approved && !viewer) || compactState?.running) return;
         thinking=true;
         summary=(summary+delta).slice(-12000);
       }
@@ -222,6 +238,7 @@ function createBridge(pi,reviews,research?) {
         }
       }
       if (e.type==='agent_settled' || (e.type==='message_end' && e.message?.role==='assistant')) {
+        if (timer && partial) publish();
         partial='';
         summary='';
         drafts.clear();
@@ -365,7 +382,7 @@ function createBridge(pi,reviews,research?) {
       });
     } catch { socket.destroy(); }
   }
-  return {connect,dispose,questions,connected:()=>!!peer};
+  return {connect,dispose,questions,observe,connected:()=>!!peer};
 }
 
 module.exports = {createBridge,handleCommand};

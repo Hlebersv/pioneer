@@ -34,7 +34,7 @@ async function plansAt(root) {
 
 // One interactive workspace per listener. Browser reconnections receive an
 // authoritative snapshot. Never replay a command, prompt or decision.
-async function startWorkspace({port=8319,cwd=process.cwd(),root=path.join(os.homedir(),'.pi','pioneer'),onClose,preferredSession}:{port?:number;cwd?:string;root?:string;onClose?:()=>void;preferredSession?:string}={}) {
+async function startWorkspace({port=8319,cwd=process.cwd(),root=path.join(os.homedir(),'.pi','pioneer'),onClose,preferredSession,observe}:{observe?:(id:string,publish:(data:Wire)=>void)=>()=>void;port?:number;cwd?:string;root?:string;onClose?:()=>void;preferredSession?:string}={}) {
   if(typeof process.getuid!=='function') throw new Error('Requires Linux or macOS.');
   const plans=await plansAt(root);
   type EventStream=import('node:http').ServerResponse & {channel?:string};
@@ -51,6 +51,9 @@ async function startWorkspace({port=8319,cwd=process.cwd(),root=path.join(os.hom
   const app=new Dashboard({cwd:folder,plans,locks:path.join(root,'locks'),ui,active:()=>!stopped && Boolean(owner),
     viewerOnline:()=>Boolean(stream && !stream.destroyed && !stream.writableEnded)});
   app.selected=preferredSession;
+  const unsubscribe=preferredSession && observe?.(preferredSession,frame=>{
+    if(!stopped && frame.id===preferredSession)app.observe(frame);
+  });
   const web={postMessage};
   app.views.add(web);app.drafts.set(web,new Set());
   function disconnect(){
@@ -73,7 +76,8 @@ async function startWorkspace({port=8319,cwd=process.cwd(),root=path.join(os.hom
     disconnect();owner=ticket;stream=res;
     const channel=randomUUID();
     res.channel=channel;
-    res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store',
+    res.socket?.setNoDelay(true);
+    res.writeHead(200,{'Content-Type':'application/x-ndjson; charset=utf-8','Cache-Control':'no-store, no-transform',
       'X-Content-Type-Options':'nosniff','X-Accel-Buffering':'no'});
     res.once('close',()=>{
       if(stream!==res) return;
@@ -114,10 +118,11 @@ async function startWorkspace({port=8319,cwd=process.cwd(),root=path.join(os.hom
   }
   function dispose(){
     if(stopped) return shutdown;
-    stopped=true;disconnect();owner=undefined;
+    stopped=true;unsubscribe?.();disconnect();owner=undefined;
     shutdown=app.dispose();onClose?.();return shutdown;
   }
-  const page=await serveGraph(handle,dispose,{port,workspace:{html:workspaceHtml,connect,revoke}});
+  const page=await serveGraph(handle,dispose,{port,workspace:{html:workspaceHtml,connect,revoke}})
+    .catch(error=>{unsubscribe?.();throw error;});
   return {address:page.address,key:page.key,close(){page.close();return dispose();}};
 }
 module.exports={startWorkspace};

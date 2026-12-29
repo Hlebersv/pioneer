@@ -1,10 +1,10 @@
 {
   "name": "pioneer",
   "displayName": "Pioneer",
-  "version": "0.1.3",
+  "version": "0.1.4",
   "description": "Plan and review research swarms in Pi. Follow agents and inspect their results in a private web workspace.",
   "private": true,
-  "license": "MIT",
+  "license": "SEE LICENSE IN LICENSE",
   "repository": "github:Hlebersv/pioneer",
   "keywords": [
     "pi-package",

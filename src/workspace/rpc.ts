@@ -117,7 +117,7 @@ export class Pi {
         if(this.closed || (sessionId && sessionId!==this.id))return;
         this.permission=review;
         this.onChange({urgent:true});
-      });
+      },frame=>this.researchProgress(frame));
     } catch (e) {
       await this.release?.();
       throw e;
@@ -294,6 +294,10 @@ export class Pi {
       this.mtime = Date.now();
       this.onChange();
     }
+  }
+
+  researchProgress(frame) {
+    if(!this.closed && frame?.id===this.id)this.onChange({research:this,frame});
   }
 
   async send(message) {

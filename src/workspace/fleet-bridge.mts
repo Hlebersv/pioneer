@@ -15,6 +15,7 @@ export default function activate(pi) {
   // checks that Pi's policy explicitly routes to the pi-desk link.
   const reviews = permissions.permissionLink(pi, undefined, 'rpc');
   const fleet = bus.fleetBus(pi,send,createResearch(pi));
+  pi.events.on('pioneer:research-live',frame=>send({event:'research',frame}));
   pi.on('provider_stream_event',event=>{
     if (!socket?.writable) return;
     const delta=live.summaryDelta(event);

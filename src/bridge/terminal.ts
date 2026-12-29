@@ -241,7 +241,7 @@ function attach(pi) {
   let state;
   if (reviews) {
     const graphOpen=require('../board/browser').registerGraph(pi,reviews,bridge?.questions);
-    const workspaceOpen=require('../workspace/command').registerWorkspace(pi);
+    const workspaceOpen=require('../workspace/command').registerWorkspace(pi,bridge?.observe);
     const {observeLaunches,revealFleet}=require('./fleet-launch');
     observeLaunches(pi,async ctx=>{
       const entry=state;

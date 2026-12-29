@@ -138,7 +138,7 @@ export async function register(
         return { text: clean(data.body), clipped: false };
       },
       file,
-      { revision }
+      { at: stat.mtimeMs, revision }
     );
   }
 }

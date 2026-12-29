@@ -10,7 +10,7 @@ interface WorkspaceContext {
 }
 interface LocalPlan {tasks:TaskRow[];bindings:Record<string,string>}
 interface FileIndex {row?:SessionRow; nodes:Map<string,BranchEntry>; leaf:string; selected?:{leaf:string;row:SessionRow;view:SessionRow}}
-interface RunEntry {id:string;dir:string;nodes:Wire[];entry:{run:Wire};started:number}
+interface RunEntry {id:string;dir:string;nodes:Wire[];entry:{run:Wire};started:number;updated?:number}
 interface CommandInfo {name:string;source:string;description?:string;sourceInfo?:{source?:string;path?:string}}
 interface ToolBody {calls?:Wire[]; source?:string; elapsedMs?:number; output?:string; fullOutputPath?:string}
 type TaskRow = {id:string; title:string; parent?:string; status:string; count?:number};

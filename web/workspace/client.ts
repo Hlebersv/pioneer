@@ -34,10 +34,21 @@
   function modeSwitch(next:typeof layouts[number]){
     if(document.body.dataset.layout===next) return;
     if(next==='fleet' && !selected) {notify('Select a session first.');return;}
+    if(next==='fleet'){
+      const chat=$('chat');
+      if(chat.scrollHeight-chat.scrollTop-chat.clientHeight>50)chat.dataset.reading='true';
+      else delete chat.dataset.reading;
+    }
     document.body.dataset.layout=next;
     board.hidden=next==='chat';
     if(!board.hidden && !board.hasAttribute('src')) board.src='/board';
-    else if(!board.hidden && latest)sendPreview(latest);
+    else if(!board.hidden){
+      toFleet({id:selected,reveal:true});
+      if(latest)sendPreview(latest);
+    }else{
+      const chat=$('chat');
+      if(!chat.dataset.reading)chat.scrollTop=chat.scrollHeight;
+    }
     for(const name of layouts) $(`tab-${name}`).setAttribute('aria-pressed',String(name===next));
     document.body.classList.remove('show-sessions','show-widgets');
     window.dispatchEvent(new Event('resize'));
@@ -169,6 +180,7 @@
     if(data.sessions && selected!==data.selected){
       latest=undefined;
       selected=data.selected;
+      delete $('chat').dataset.reading;
       if(!$('document').hidden && $('document').open) $('document').close();
       if(!selected) modeSwitch('chat');
       // Drop the previous browsing context so its delayed commands cannot

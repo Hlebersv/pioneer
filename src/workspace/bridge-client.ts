@@ -63,7 +63,7 @@ class BridgeClient extends Pi {
         buffer = lines.pop();
         for (const line of lines) {
           if (this.closed) return;
-          let record;
+          let record:Wire;
           try { record = JSON.parse(line); }
           catch { return fail(line.slice(0,180) || 'Invalid Pi Bridge response.'); }
           if (ready) {
@@ -91,6 +91,7 @@ class BridgeClient extends Pi {
   }
 
   receive(record) {
+    if (record?.type==='research') return this.researchProgress(record);
     if (record?.type==='text') {
       if (!this.capabilities.has('stream.v1') || record.offset!==this.partial.length ||
           typeof record.delta!=='string' || record.offset+record.delta.length>64000) {

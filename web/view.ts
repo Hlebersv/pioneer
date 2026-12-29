@@ -277,6 +277,7 @@ function createGraphComponent(embedded?:{
     if(main && live && state && live.id===state.id){
       if(live.summary || live.thinking)blocks.push(['Thinking',live.summary || 'Thinking…']);
       if(live.text)blocks.push(['Writing…',live.text]);
+      for(const row of live.research || [])blocks.push([row.label,row.text]);
       for(const tool of live.tools)blocks.push([
         `${tool.preparing?'Preparing':'Running'} · ${tool.name}`,
         [tool.input,tool.output].filter(Boolean).join('\n')
@@ -295,7 +296,6 @@ function createGraphComponent(embedded?:{
       if(!area.hidden){area.hidden=true;area.replaceChildren();}
       return;
     }
-    const follow=area.hidden || area.scrollHeight-area.clientHeight-area.scrollTop<35;
     area.hidden=false;
     for(const [index,[label,text]] of blocks.entries()){
       let row=area.children[index];
@@ -308,7 +308,6 @@ function createGraphComponent(embedded?:{
       if(row.lastElementChild.textContent!==text)row.lastElementChild.textContent=text;
     }
     while(area.childElementCount>blocks.length)area.lastElementChild.remove();
-    if(follow)area.scrollTop=area.scrollHeight;
   }
 
   function liveFeed(items,empty:string) {
@@ -316,8 +315,6 @@ function createGraphComponent(embedded?:{
     if(stamp===feedStamp) return;
     const list=$('feed');
     if($('thoughts').hidden) return;
-    const offset=list.scrollTop;
-    const follow=!feedStamp || list.scrollHeight-list.clientHeight-offset<35;
     feedStamp=stamp;
     const entries=items.map((item,index)=>{
       const previous=list.children[index] as DeskElement;
@@ -339,7 +336,6 @@ function createGraphComponent(embedded?:{
       else if(current!==row) current.replaceWith(row);
     }
     while(list.childElementCount>entries.length) list.lastElementChild.remove();
-    list.scrollTop=follow?list.scrollHeight:offset;
   }
 
   const lab=window.piExperiments({$,ask});
@@ -367,6 +363,22 @@ function createGraphComponent(embedded?:{
   },root);
 
   const panes={thoughts:'thoughts',runs:'runs',artifacts:'artifacts'};
+  // Each pane is a single chronological list. Follow only if the reader
+  // was at the tail before the change, never while inspecting an older row.
+  function timeline() {
+    return $(Object.keys(panes).find(id=>!$(id).hidden) || 'thoughts');
+  }
+  function keepPosition(force=false) {
+    const pane=timeline();
+    const top=pane.scrollTop;
+    if(force || pane.scrollHeight-pane.clientHeight-top<32) return ()=>{pane.scrollTop=pane.scrollHeight;};
+    const edge=pane.getBoundingClientRect().top;
+    const anchor=[...pane.querySelectorAll('article,details')].find(row=>row.getBoundingClientRect().bottom>edge);
+    const before=anchor?.getBoundingClientRect().top;
+    return ()=>{
+      pane.scrollTop=anchor?.isConnected ? pane.scrollTop+anchor.getBoundingClientRect().top-before : top;
+    };
+  }
   function showPane(name) {
     $('side').dataset.pane=name;
     for(const [tab,id] of Object.entries(panes)) {
@@ -375,10 +387,11 @@ function createGraphComponent(embedded?:{
     }
   }
   for(const name of Object.keys(panes)) $(
-    `tab-${name}`).onclick=()=>{showPane(name);if(state)updateSelection();};
+    `tab-${name}`).onclick=()=>{showPane(name);if(state)updateSelection();keepPosition(true)();};
   function showThoughts(n) {
     const main=n.key==='main';
-    const items=(state.feed || []).filter(entry=>main || entry.key===n.key);
+    const items=(state.feed || []).filter(entry=>main || entry.key===n.key)
+      .sort((a,b)=>(a.at || Number.MAX_SAFE_INTEGER)-(b.at || Number.MAX_SAFE_INTEGER));
     const output=n.outputPreview?.kind==='Recent output'?undefined:n.outputPreview;
     const repeated=output && items.some(entry=>entry.kind==='Message' && entry.key===n.key &&
       entry.body.startsWith(output.text));
@@ -465,7 +478,8 @@ function createGraphComponent(embedded?:{
   function updateSelection() {
     const item=state.nodes.find(n=>n.key===selected) ||
       state.nodes.find(n=>n.workflowStepKey===selected) || state.main;
-    if($('log').dataset.agent!==item.key){
+    const changed=$('log').dataset.agent!==item.key;
+    if(changed){
       ($('log') as HTMLDetailsElement).open=false;
       $('log').dataset.agent=item.key;
       feedStamp='';
@@ -476,6 +490,7 @@ function createGraphComponent(embedded?:{
     showThoughts(item);
     library.focus(item.key);
     if(!$('runs').hidden)void inspect(item,true);
+    if(changed)keepPosition(true)();
   }
   function buttons() {
     $('stop').disabled=saving || offline || !state?.canStop;
@@ -493,6 +508,7 @@ function createGraphComponent(embedded?:{
       $('logout').hidden=false;
       document.body.classList.remove('locked');
     }
+    const restore=keepPosition(!state || next.id!==state.id);
     offline=false;
     if(monitor) {
       const menu=$('sessions');
@@ -544,13 +560,20 @@ function createGraphComponent(embedded?:{
     showPending?.(state.id,state.queue,state.review,item=>ask('reviewShown',item));
     $('empty').hidden=!!nodes.length;
     updateSelection();buttons();
+    restore();
   }
   function onSessionEvent(event:ViewFrame) {
     if(!shared || lifetime?.signal.aborted || !event)return;
+    if(event.reveal && state && event.id===state.id){keepPosition(true)();return;}
     if(event.preview){
       if(state && event.id!==state.id)return;
       live=event.preview as LivePreview;
-      if(state)showLive();
+      if(state && !$('thoughts').hidden){
+        const pane=$('thoughts');
+        const follow=pane.scrollHeight-pane.clientHeight-pane.scrollTop<32;
+        showLive();
+        if(follow)pane.scrollTop=pane.scrollHeight;
+      }
       return;
     }
     if(event.boardReset){

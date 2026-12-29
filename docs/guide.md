@@ -8,7 +8,7 @@ The plan belongs to one session and expires after ten minutes. A confirmed plan 
 
 ## Follow a swarm
 
-**Fleet** comes first for sessions with running or retained agents. An empty session opens in **Chat**. You can switch back to Chat while a swarm is running without being pulled back on each progress update.
+**Fleet** opens first whenever a session is selected at startup, even before any agents start. Thoughts, Runs and Artifacts show the newest entries at the bottom. Open a tab or select an agent to jump to the latest entry. Scroll up to read older entries without following new ones. You can switch back to Chat while a swarm is running without being pulled back on each progress update.
 
 For a new `pi-subagents` run, terminal Pi looks for a compatible Pi Desk viewer in a trusted VS Code workspace containing the working directory. With Remote SSH, install the extension on the remote host. The extension reveals the existing Agents tab and matches the originating session. It does not resume a writer, connect to the terminal, or approve any requests. The usual permission to view history still applies.
 
@@ -75,7 +75,7 @@ Team stores plans and posts under `~/.pi/pioneer/teams`. Child messages can star
 
 ## Live output
 
-Chat and Fleet use the same selected-session stream in the Web workspace and VS Code tab. **Fleet → Main → Thoughts** follows the current reply, public summaries and tool activity. Select a child to focus on its own activity. Only public text events supplied by the runner can be streamed; when a runner omits intermediate text, the dashboard shows its calls and recorded messages instead. The standalone graph and read-only monitor still refresh independently.
+Chat and Fleet use the same selected-session stream. In the workspace opened by `/pioneer`, public replies from the originating terminal are visible live after sign-in, even before you choose **Connect**. Sending messages and reviewing requests still require a separately approved Bridge connection. For other terminals, connect to see live output. Research streams the plan's criteria and assignments and the Director's response while they are being generated. **Fleet → Main → Thoughts** follows the current reply, public summaries and tool activity. Select a child to focus on its own activity. Only public text events supplied by the runner can be streamed; when a runner omits intermediate text, the dashboard shows its calls and recorded messages instead. The standalone graph and read-only monitor still refresh independently.
 
 ## Runs and artifacts
 

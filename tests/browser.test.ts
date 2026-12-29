@@ -208,6 +208,9 @@ test('active swarms open Fleet only once and never interrupt a draft',async()=>{
   const update=agents=>push({selected:'s',sessions:[{id:'s',title:'Demo',cwd:'/demo',agents,tasks:[],tools:[],managed:true}],
     chat:[],jobs:[],links:0,fleet:[]});
   const agent={id:'one',title:'Reviewer'};
+  assert.equal(tab.getAttribute('aria-pressed'),'true');
+  assert.equal($('#board').src,'/board');
+  $('#tab-chat').click();
   assert.equal($('#tab-chat').getAttribute('aria-pressed'),'true');
   await update([agent]);
   assert.equal(tab.getAttribute('aria-pressed'),'true');
@@ -259,6 +262,12 @@ test('workspace Chat and Fleet share text, live tools and one ordered state stre
   assert.equal(current.textContent,chat('#chat .streaming .body').textContent);
   await push({id:'other',stream:true,offset:11,delta:'wrong'});
   assert.equal(current.textContent,'Hello there');
+  await push({researchStream:true,id:'s',research:[{label:'Research Director',text:'First finding'}]});
+  assert.equal(chat('#chat .research-live .body').textContent,'First finding');
+  assert.match(fleet('#stream-preview').textContent,/Research DirectorFirst finding/);
+  await push({researchStream:true,id:'s',research:[]});
+  assert.equal(chat('#chat .research-live'),null);
+  assert.doesNotMatch(fleet('#stream-preview').textContent,/First finding/);
   await push({...state,partial:'',activity:[{role:'thinking',running:true,text:'Public summary'},
     {role:'tool',preparing:true,text:'codemode',source:'return 1'},
     {role:'tool',running:true,excluded:true,text:'bash',source:'excluded'}]});
@@ -481,6 +490,44 @@ test('figure preview preserves stroke and local path glyphs but rejects external
   const block=await lab(files,{chart:{text:chart.text.replace('fill:none','fill:url(https://example.invalid/x)')}});
   assert.match(block('#lab-note').textContent,/Unsupported SVG/);
   assert.equal(block('#lab-chart svg'),null);
+});
+
+test('inspector opens at the latest row, keeps chronological order and respects manual scroll',async()=>{
+  let refresh;
+  const items=[];
+  const add=at=>items.unshift({key:'c'+at,type:'Command',name:'Call '+at,at},
+    {key:'f'+at,type:'Write snapshot',name:'File '+at,at});
+  add(10);add(30);add(20);
+  const state={id:'s',main:{key:'main',source:'main',title:'Main',artifacts:items},nodes:[],feed:[
+    {key:'main',title:'Main',at:20,kind:'Message',body:'Newer'},
+    {key:'main',title:'Main',at:10,kind:'Message',body:'Older'}]};
+  const $=page(graphHtml('demo'),{demoRequest:async()=>state,setInterval:fn=>{refresh=fn;}});
+  for(const name of ['thoughts','runs','artifacts']){
+    const pane=$('#'+name);
+    // A data mutation does not change layout until the new DOM rows exist.
+    const height=()=>name==='thoughts' ? pane.querySelectorAll('article').length*300 :
+      pane.querySelectorAll('.call,.file-entry').length*200;
+    Object.defineProperties(pane,{scrollHeight:{get:height},clientHeight:{value:200},
+      scrollTop:{value:0,writable:true}});
+  }
+  await tick();
+  assert.equal($('#thoughts').scrollTop,600);
+  assert.match($('#feed').textContent,/Older.*Newer/);
+  for(const [name,list] of [['runs','calls'],['artifacts','files']]){
+    $('#tab-'+name).click();
+    const pane=$('#'+name);
+    assert.equal(pane.scrollTop,items.length*100);
+    const order=()=>[...$('#'+list).querySelectorAll('details')].map(row=>Number(row.dataset.key.slice(1)));
+    assert.deepEqual(order(),[...order()].sort((a,b)=>a-b));
+    pane.scrollTop=25;
+    add(items.length*10);
+    await refresh();await tick();
+    assert.equal(pane.scrollTop,25);
+    pane.scrollTop=pane.scrollHeight-pane.clientHeight;
+    add(items.length*10);
+    await refresh();await tick();
+    assert.equal(pane.scrollTop,pane.scrollHeight);
+  }
 });
 
 test('a live preview updates in place and the selected tab stays open',async()=>{
