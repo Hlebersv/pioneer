@@ -89,7 +89,7 @@ export class Board {
         const runs=await reader.read();
         if(!valid()) throw new Error('Session changed.');
         const s=app.summary(id);
-        return {bridge:!!pi?.bridge,...graphState({...s,connected:s.managed,owner:pi,usage:selectedUsage(app.row(id,pi),pi),runs,
+        return {bridge:!!pi?.bridge,canConnect:s.canFork && s.terminal,...graphState({...s,connected:s.managed,owner:pi,usage:selectedUsage(app.row(id,pi),pi),runs,
           turn:pi?.leaf || pi?.chat?.length}),
           feed:conversation(this.messages,reader.feed()),contributions:library.project(this.messages,pi?.liveActivity?.()),
           questions:pi?.questions || [],review:pi?.permission,queue:pi?.queue};

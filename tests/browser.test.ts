@@ -293,6 +293,12 @@ test('workspace Chat and Fleet share text, live tools and one ordered state stre
   await push({boardPatch:true,id:'s',base:5,revision:6,patch:{title:'Out of order'}});
   assert.equal(requests.filter(r=>r.action==='board').length,2);
   assert.notEqual(fleet('#session').textContent,'Out of order');
+  chat('#tab-chat').click();
+  chat('#input').value='/artifacts';
+  chat('#input').form.onsubmit({preventDefault(){}});
+  assert.equal(chat('#board').hidden,false);
+  assert.equal(fleet('#artifacts').hidden,false);
+  assert.equal(requests.some(r=>r.message?.message==='/artifacts'),false);
 });
 
 test('Web has one Fleet graph tab and returns to chat without reloading the graph',async()=>{
@@ -439,6 +445,59 @@ async function lab(files,values){
   row.open=true;row.ontoggle();await tick();
   return $;
 }
+
+test('Web explorer groups by agent and directory, filters without losing folding, and uses explicit editor links',async()=>{
+  const files=[{name:'reports/run 3/summary.md',key:'report',revision:'a',onDisk:true,type:'Report'},
+    {name:'reports/run 3/notes.txt',key:'note',type:'Write snapshot'}];
+  const state={id:'s',editor:true,connected:true,main:{key:'main',title:'Main',source:'main'},
+    nodes:[{key:'a',title:'Analyst',parent:'main',artifacts:files}]};
+  const requests=[];
+  const $=page(graphHtml('demo'),{demoRequest:async m=>{
+    if(m.action==='state')return state;
+    requests.push(m);
+    if(m.action==='editor')return {kind:m.kind,host:'remote-box',remote:true,
+      path:m.kind==='workspace'?'/home/my user/work':'/home/my user/work/reports/run 3/summary.md'};
+    return {text:'Preview'};
+  }});
+  await tick();
+  const dialog=$('#editor-dialog');
+  dialog.showModal=()=>{dialog.open=true;};
+  dialog.close=()=>{dialog.open=false;};
+  Object.defineProperty($('#editor-mode'),'value',{value:'local',writable:true});
+  $('#tab-artifacts').click();
+  const folders=$('#files').querySelectorAll('.folder-row');
+  assert.deepEqual([...folders].map(row=>row.firstElementChild.textContent),['Analyst','reports','run 3']);
+  folders[1].click();
+  const filter=$('#artifact-search');
+  filter.value='summary';filter.oninput();
+  assert.equal(folders[1].getAttribute('aria-expanded'),'true');
+  assert.equal($('#files').querySelectorAll('.file-entry').length,1);
+  filter.value='';filter.oninput();
+  assert.equal(folders[1].getAttribute('aria-expanded'),'false');
+  folders[1].click();
+  const row=$('#files [data-key=report]');
+  assert.equal(row.querySelector('summary strong').textContent,'summary.md');
+  row.open=true;row.ontoggle();await tick();
+  assert.equal(row.querySelector('pre').textContent.trim(),'Preview');
+  assert.equal(requests.some(m=>m.action==='editor'),false);
+  row.querySelector('.file-actions button').click();await tick();
+  assert.equal(requests.at(-1).kind,'file');
+  assert.equal(requests.at(-1).file,'report');
+  assert.equal(requests.at(-1).path,undefined);
+  const alias=$('#editor-alias'),mode=$('#editor-mode'),link=$('#editor-open');
+  assert.equal(link.hasAttribute('href'),false);
+  alias.value='unsafe/foo?bar';alias.oninput();
+  assert.equal(link.hasAttribute('href'),false);
+  alias.value='my-vm';alias.oninput();
+  assert.equal(link.getAttribute('href'),'vscode://vscode-remote/ssh-remote+my-vm/home/my%20user/work/reports/run%203/summary.md');
+  mode.value='local';mode.onchange();
+  assert.equal(link.getAttribute('href'),'vscode://file/home/my%20user/work/reports/run%203/summary.md');
+  $('#editor-cancel').click();$('#editor-folder').click();await tick();
+  assert.equal(requests.at(-1).kind,'workspace');
+  mode.value='local';mode.onchange();
+  assert.equal(link.getAttribute('href'),'vscode://file/home/my%20user/work/');
+  assert.match($('#files [data-key=note] .file-actions').textContent,/Open copy/);
+});
 
 test('plots preserve missing observations, actual offsets and quality notes',async()=>{
   const $=await lab([{key:'a',name:'loss.csv',type:'Metrics',ignored:2,omitted:1,conflicts:1}],{

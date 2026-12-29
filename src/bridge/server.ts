@@ -14,7 +14,7 @@ const {VERSION,CAPABILITIES,MAX_REQUEST,MAX_FRAME,FRAME_MS,FLEET_EVENTS} = requi
 const {createQuestions} = require('./questions');
 const {observeQueue}=require('../shared/queue');
 const levels = ['off','minimal','low','medium','high','xhigh','max'];
-const commands = pi => pi.getCommands().filter(c=>!['subagents-inspect-rpc','dashboard-navigate','pioneer-graph','pioneer'].includes(c.name))
+const commands = pi => pi.getCommands().filter(c=>!['subagents-inspect-rpc','dashboard-navigate','pioneer-graph','pioneer','artifacts'].includes(c.name))
   .map(c=>({name:c.name,source:c.source,description:c.description?.slice(0,200)}));
 
 function handleCommand(pi,ctx,req,waiting) {

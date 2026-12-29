@@ -56,7 +56,12 @@ function graphBody() {
     <details id="log" hidden><summary>Pi transcript</summary><pre id="transcript"></pre></details>
   </div>
   <div id="artifacts" hidden>
-    <input id="artifact-search" type="search" aria-label="Search artifacts" placeholder="Search files or agents">
+    <div id="artifact-toolbar">
+      <input id="artifact-search" type="search" aria-label="Search artifacts" placeholder="Search files or agents">
+      <button id="editor-connect" hidden title="Approve in the original Pi terminal to browse project files">Connect</button>
+      <button id="editor-folder" hidden>Open workspace</button>
+    </div>
+    <div id="artifact-status" role="status"></div>
     <div id="files"></div>
     <div id="lab" hidden>
       <div class="library-tools"><select id="lab-style" aria-label="View"><option value="line">Lines</option><option value="dots">Scatter</option><option value="bars">Bars</option><option value="table">Table</option></select><select id="lab-metric" aria-label="Metric"></select><select id="lab-zoom" aria-label="Zoom"><option value="1">Full range</option><option value="2">Last 50%</option><option value="4">Last 25%</option><option value="10">Last 10%</option></select></div>
@@ -64,6 +69,15 @@ function graphBody() {
     </div>
   </div>
 </aside></main>
+<dialog id="editor-dialog" aria-labelledby="editor-title">
+  <h2 id="editor-title">Open in VS Code</h2>
+  <div id="editor-host"></div><pre id="editor-path"></pre>
+  <label for="editor-mode">Open on</label>
+  <select id="editor-mode"><option value="local">This computer</option><option value="ssh">Remote SSH</option></select>
+  <label id="editor-ssh" hidden>SSH host alias<input id="editor-alias" placeholder="my-vm" spellcheck="false" maxlength="160" autocomplete="off"></label>
+  <p id="editor-note"></p>
+  <div class="actions"><button id="editor-cancel">Cancel</button><button id="editor-copy">Copy path</button><a id="editor-open" target="_top" rel="noreferrer">Open in VS Code</a></div>
+</dialog>
 <dialog aria-labelledby="confirm-title"><h2 id="confirm-title">Stop all?</h2><p id="description"></p><div class="actions"><button id="cancel" autofocus>Cancel</button><button id="confirm">Stop all</button></div></dialog>`;
 }
 module.exports={graphHtml,graphBody};

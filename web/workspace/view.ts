@@ -803,16 +803,17 @@ input.form.onsubmit = e => {
   e.preventDefault();
   if (terminalHint() || current?.readOnly || current?.transferring || (!current?.managed && !current?.canFork) ||
       pending.has(current.id) || !input.value.trim()) return;
-  const tabs = new Map([['/links','links'],['/artifacts','files'],['/bg','jobs'],['/pi-lens','lens'],['/mcp','mcp']]);
+  const tabs = new Map([['/links','links'],['/bg','jobs'],['/pi-lens','lens'],['/mcp','mcp']]);
   const text = input.value.trim();
   const type = tabs.get(text);
-  const local = ['/fleet','/skills','/hotkeys'].includes(text);
+  const local = ['/fleet','/artifacts','/skills','/hotkeys'].includes(text);
   composer.hide();
   if (type || local) {
     input.value = '';
     drafts.delete(current.id);
     send('draft',{present:false});
     if (type) setResource(type);
+    else if (text==='/artifacts') send('artifacts');
     else if (text==='/fleet') openFleet();
     else if (text==='/hotkeys') {
       setResource('');

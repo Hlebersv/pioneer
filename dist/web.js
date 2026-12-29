@@ -1216,11 +1216,254 @@ function createExperiments({ $, ask }) {
 Object.assign(window, { piExperiments: createExperiments });
 
 'use strict';
+function codeLink(destination, alias) {
+    if (alias !== null && !/^[a-zA-Z0-9][a-zA-Z0-9._-]{0,159}$/.test(alias))
+        return '';
+    const parts = destination.path.split('/');
+    if (parts.shift() !== '' || !parts.length || parts.some(p => !p || p === '.' || p === '..' || /[\p{Cc}\p{Cf}\\]/u.test(p)))
+        return '';
+    const authority = alias === null ? 'file' : `vscode-remote/ssh-remote+${alias}`;
+    const path = parts.map(encodeURIComponent).join('/');
+    return `vscode://${authority}/${path}${destination.kind === 'workspace' ? '/' : ''}`;
+}
+function editorDialog($) {
+    const dialog = $('editor-dialog');
+    const mode = $('editor-mode');
+    const alias = $('editor-alias');
+    const link = $('editor-open');
+    const note = $('editor-note');
+    let destination;
+    const storageKey = (host) => `pioneer.editor.${host}`;
+    function update() {
+        if (!destination)
+            return;
+        const ssh = mode.value === 'ssh';
+        $('editor-ssh').hidden = !ssh;
+        const href = codeLink(destination, ssh ? alias.value.trim() : null);
+        if (href)
+            link.setAttribute('href', href);
+        else
+            link.removeAttribute('href');
+        const messages = [];
+        if (ssh)
+            messages.push('Use the SSH alias configured on this computer. Requires VS Code Remote SSH.');
+        if (destination.kind === 'copy')
+            messages.push('Temporary read-only preview. Save As to keep a copy.');
+        if (destination.clipped)
+            messages.push('This preview is partial.');
+        note.textContent = messages.join(' ');
+    }
+    mode.onchange = update;
+    alias.oninput = update;
+    link.onclick = event => {
+        if (!destination || !link.hasAttribute('href')) {
+            event.preventDefault();
+            return;
+        }
+        try {
+            sessionStorage.setItem(storageKey(destination.host), mode.value === 'ssh' ? alias.value.trim() : '');
+        }
+        catch { }
+    };
+    $('editor-cancel').onclick = () => dialog.close();
+    $('editor-copy').onclick = async () => {
+        if (!destination)
+            return;
+        try {
+            await navigator.clipboard.writeText(destination.path);
+            note.textContent = 'Path copied.';
+        }
+        catch {
+            note.textContent = 'Select the path and copy it manually.';
+        }
+    };
+    function close() {
+        if (dialog.open)
+            dialog.close();
+        destination = undefined;
+        link.removeAttribute('href');
+        $('editor-path').textContent = '';
+    }
+    function show(value) {
+        destination = value;
+        let saved = null;
+        try {
+            saved = sessionStorage.getItem(storageKey(value.host));
+        }
+        catch { }
+        const remote = saved === null ? value.remote : Boolean(saved);
+        mode.value = remote ? 'ssh' : 'local';
+        alias.value = saved || '';
+        $('editor-host').textContent = `Pi host: ${value.host}`;
+        $('editor-title').textContent = value.kind === 'workspace' ? 'Open workspace' : 'Open in VS Code';
+        $('editor-path').textContent = value.path;
+        update();
+        dialog.showModal();
+        if (remote && !saved)
+            alias.focus();
+    }
+    return { show, close };
+}
+function downloadPreview(name, data) {
+    const bytes = data.png || data.jpeg;
+    const suffix = data.png ? 'png' : 'jpg';
+    const blob = bytes ? new Blob([Uint8Array.from(atob(bytes), c => c.charCodeAt(0))], { type: 'application/octet-stream' }) :
+        new Blob([data.text ?? ''], { type: 'text/plain;charset=utf-8' });
+    const anchor = document.createElement('a');
+    anchor.href = URL.createObjectURL(blob);
+    const base = name.split('/').pop()?.replace(/[^\p{L}\d_.-]+/gu, '-').slice(0, 100) || 'preview';
+    anchor.download = `${base}.preview.${bytes ? suffix : 'txt'}`;
+    anchor.click();
+    setTimeout(() => URL.revokeObjectURL(anchor.href), 1000);
+}
+function createExplorer({ $, el, ask }) {
+    const dialog = editorDialog($);
+    const files = $('files');
+    const notice = $('artifact-status');
+    const workspace = $('editor-folder');
+    const groups = new Map();
+    const collapsed = new Set();
+    let session, editor = false, request = 0;
+    function reset() {
+        request++;
+        dialog.close();
+        collapsed.clear();
+        groups.clear();
+        notice.textContent = '';
+    }
+    const connect = $('editor-connect');
+    connect.onclick = () => {
+        if (connect.hidden || document.body.dataset.mode !== 'workspace')
+            return;
+        notice.textContent = 'Approve the connection in your Pi terminal.';
+        window.parent.postMessage({ connectArtifacts: true, id: session }, location.origin);
+    };
+    function update(id, enabled, canConnect) {
+        if (id !== session || editor !== enabled)
+            reset();
+        session = id;
+        editor = enabled;
+        workspace.hidden = !enabled;
+        connect.hidden = enabled || !canConnect || document.body.dataset.mode !== 'workspace';
+    }
+    async function open(kind, item) {
+        const ticket = ++request;
+        notice.textContent = '';
+        const ref = item && { key: item.owner, file: item.key, revision: item.revision };
+        try {
+            if (kind === 'download' && item) {
+                const data = await ask('artifact', ref);
+                if (ticket === request)
+                    downloadPreview(item.name, data);
+                return;
+            }
+            if (!editor)
+                return;
+            const target = await ask('editor', { sessionId: session, kind, ...ref });
+            if (ticket === request)
+                dialog.show(target);
+        }
+        catch (error) {
+            if (ticket === request)
+                notice.textContent = error.message;
+        }
+    }
+    workspace.onclick = () => open('workspace');
+    function actions(row, item) {
+        if (!item.owner)
+            return;
+        const bar = el('div', 'file-actions');
+        const add = (name, kind) => {
+            const button = el('button', '', name);
+            button.onclick = () => open(kind, item);
+            bar.append(button);
+        };
+        if (editor)
+            add(item.onDisk ? 'Open in VS Code' : 'Open copy in VS Code', item.onDisk ? 'file' : 'copy');
+        add('Download preview', 'download');
+        row.querySelector('.file-actions')?.remove();
+        row.insertBefore(bar, row.children[1] || null);
+    }
+    function folder(id, label, filtering) {
+        let box = groups.get(id);
+        if (!box) {
+            box = el('div', 'artifact-folder');
+            const toggle = el('button', 'folder-row');
+            const children = el('div', 'folder-children');
+            children.setAttribute('role', 'group');
+            toggle.append(el('span', 'ell', label), el('small'));
+            toggle.onclick = () => {
+                children.hidden = !children.hidden;
+                if (children.hidden)
+                    collapsed.add(id);
+                else
+                    collapsed.delete(id);
+                toggle.setAttribute('aria-expanded', String(!children.hidden));
+            };
+            box.append(toggle, children);
+            groups.set(id, box);
+        }
+        const toggle = box.firstElementChild;
+        const children = box.lastElementChild;
+        children.hidden = !filtering && collapsed.has(id);
+        toggle.firstElementChild.textContent = label;
+        toggle.lastElementChild.textContent = '0';
+        toggle.setAttribute('aria-expanded', String(!children.hidden));
+        return box;
+    }
+    function organize(rows, filtering) {
+        const used = new Set();
+        const positions = new Map();
+        const place = (parent, node) => {
+            const index = positions.get(parent) ?? 0;
+            if (parent.children[index] !== node)
+                parent.insertBefore(node, parent.children[index] || null);
+            positions.set(parent, index + 1);
+        };
+        for (const { item, row } of rows) {
+            const parts = item.name.split('/').filter(Boolean);
+            const leaf = parts.pop() || item.name;
+            let parent = files;
+            if (item.owner) {
+                const path = [item.owner];
+                const labels = [item.title || 'Main', ...parts.slice(-8)];
+                for (const [i, label] of labels.entries()) {
+                    if (i)
+                        path.push(label);
+                    const id = JSON.stringify(path);
+                    if (!used.has(id)) {
+                        place(parent, folder(id, label, filtering));
+                        used.add(id);
+                    }
+                    const group = groups.get(id);
+                    const badge = group.firstElementChild.lastElementChild;
+                    badge.textContent = String(Number(badge.textContent) + 1);
+                    parent = group.lastElementChild;
+                }
+            }
+            row.firstElementChild.firstElementChild.textContent = leaf;
+            row.title = item.name;
+            place(parent, row);
+        }
+        for (const [id, box] of groups)
+            if (!used.has(id)) {
+                box.remove();
+                groups.delete(id);
+            }
+    }
+    return { actions, organize, update, reset };
+}
+Object.assign(window, { piExplorer: createExplorer });
+
+'use strict';
 function createLibraryComponent({ $, el, ask, lab }) {
     const files = $('files'), calls = $('calls'), search = $('artifact-search'), viewer = $('lab');
     const mounted = new Map();
+    const explorer = window.piExplorer({ $, el, ask });
+    let editor = false;
     let session, agent = '', entries = [], stamp = '', tokens = false, filtered = 0;
     function reset() {
+        explorer.reset();
         mounted.clear();
         stamp = '';
         agent = '';
@@ -1337,6 +1580,10 @@ function createLibraryComponent({ $, el, ask, lab }) {
         return seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
     }
     function draw() {
+        const opened = new Set();
+        for (const row of mounted.values())
+            if (row.open && row.dataset.source)
+                opened.add(row.dataset.source);
         const query = (search.value || '').trim().toLowerCase();
         const visible = entries.filter(item => (!agent || agent === item.owner) &&
             (item.type === 'Command' ||
@@ -1353,6 +1600,7 @@ function createLibraryComponent({ $, el, ask, lab }) {
             });
         if (!agent && tokens && (!query || 'tokens by agent'.includes(query)))
             visible.unshift({ key: 'usage', name: 'Tokens by agent', group: 'charts', type: 'Chart' });
+        const tree = [];
         const keep = new Set(), positions = new Map([
             [calls, 0],
             [files, 0],
@@ -1362,9 +1610,14 @@ function createLibraryComponent({ $, el, ask, lab }) {
             const parent = code ? calls : files;
             const row = mounted.get(item.key) || disclosure(item);
             mounted.set(item.key, row);
+            if (item.onDisk) {
+                row.dataset.source = JSON.stringify([item.owner, item.name]);
+                if (opened.has(row.dataset.source))
+                    row.open = true;
+            }
             keep.add(item.key);
             const rev = JSON.stringify([
-                item.revision,
+                item.revision, editor, item.onDisk,
                 item.status,
                 item.title,
                 item.name,
@@ -1377,7 +1630,7 @@ function createLibraryComponent({ $, el, ask, lab }) {
                 row.dataset.rev = rev;
                 const time = item.at ? new Date(item.at).toLocaleTimeString() : '';
                 const label = [
-                    !agent && item.title,
+                    code && !agent && item.title,
                     item.tool,
                     item.taskId,
                     item.status || item.type,
@@ -1390,6 +1643,8 @@ function createLibraryComponent({ $, el, ask, lab }) {
                 row.firstElementChild.replaceChildren(el('strong', '', item.name), el('small', '', label));
                 if (code)
                     row.firstElementChild.lastElementChild.append(el('span', 'run-time'));
+                else
+                    explorer.actions(row, item);
                 if (row.open)
                     void row.refresh();
             }
@@ -1400,10 +1655,13 @@ function createLibraryComponent({ $, el, ask, lab }) {
                     clock.textContent = duration ? ` · ${duration}` : '';
             }
             const i = positions.get(parent);
-            if (parent.children[i] !== row)
+            if (!code)
+                tree.push({ item, row });
+            else if (parent.children[i] !== row)
                 parent.insertBefore(row, parent.children[i] || null);
             positions.set(parent, i + 1);
         }
+        explorer.organize(tree, Boolean(query));
         for (const [key, row] of mounted)
             if (!keep.has(key)) {
                 if (viewer.parentElement === row)
@@ -1431,7 +1689,9 @@ function createLibraryComponent({ $, el, ask, lab }) {
         })));
         tokens = state.nodes.some(n => Number.isFinite(n.tokens));
         filtered = state.filteredOutputs || 0;
-        const signature = JSON.stringify([next, tokens, filtered]);
+        editor = Boolean(state.editor);
+        explorer.update(state.id, editor, Boolean(state.canConnect));
+        const signature = JSON.stringify([next, tokens, filtered, editor]);
         if (stamp === signature) {
             for (const item of entries) {
                 if (item.status !== 'running')
@@ -1632,7 +1892,8 @@ function createGraphComponent(embedded) {
             return 'primary';
         return n.active ? 'pending' : 'done';
     }
-    let selected = 'main', state, saving = false, offline = true, reading = false, challenge, revision = '', inspection = 0, lastRead = 0;
+    let state;
+    let selected = 'main', saving = false, offline = true, reading = false, challenge, revision = '', inspection = 0, lastRead = 0;
     const cards = new Map();
     const surface = window.piCanvas($);
     function cube() {
@@ -1950,7 +2211,8 @@ function createGraphComponent(embedded) {
                 preview.append(el('div', 'overline', 'Latest update'), markdown(progress));
             }
         }
-        const empty = output || progress || n.writing || n.liveTools?.length || n.tool || main ? '' : n.active ? 'Waiting for a public update…' : 'No public message recorded.';
+        const fallback = n.active ? 'Waiting for a public update…' : 'No public message recorded.';
+        const empty = output || progress || n.writing || n.liveTools?.length || n.tool || main ? '' : fallback;
         liveFeed(items.map(displayUpdate), empty);
         showLive();
     }
@@ -2143,6 +2405,11 @@ function createGraphComponent(embedded) {
     function onSessionEvent(event) {
         if (!shared || lifetime?.signal.aborted || !event)
             return;
+        if (event.artifacts && state && event.id === state.id) {
+            selected = 'main';
+            $('tab-artifacts').click();
+            return;
+        }
         if (event.reveal && state && event.id === state.id) {
             keepPosition(true)();
             return;
@@ -3783,6 +4050,21 @@ Object.assign(window, { piWidgets: createWidgetsComponent });
     const $ = ((id) => document.getElementById(id));
     const key = `desk.workspace.${document.body.dataset.instance}`;
     let board = $('board');
+    let wantArtifacts = location.hash === '#artifacts';
+    function artifacts() {
+        if (!selected)
+            return;
+        const loaded = board.hasAttribute('src');
+        wantArtifacts = true;
+        modeSwitch('fleet');
+        if (loaded) {
+            toFleet({ id: selected, artifacts: true });
+            if (latest?.id === selected)
+                wantArtifacts = false;
+        }
+    }
+    window.addEventListener('hashchange', () => { if (location.hash === '#artifacts')
+        artifacts(); });
     const dialogs = new Map();
     const layouts = ['chat', 'fleet'];
     let ticket, channel, receive, selected;
@@ -3857,6 +4139,8 @@ Object.assign(window, { piWidgets: createWidgetsComponent });
     function send(message) {
         if (message.type === 'ready' && !channel)
             return;
+        if (message.type === 'artifacts')
+            return artifacts();
         if (message.type === 'graph')
             return modeSwitch('fleet');
         if (message.type === 'select')
@@ -3884,8 +4168,14 @@ Object.assign(window, { piWidgets: createWidgetsComponent });
     }
     window.piDesk = { send, preview: sendPreview, listen: fn => { receive = fn; } };
     window.addEventListener('message', async (event) => {
+        if (event.origin !== location.origin || event.source !== board.contentWindow)
+            return;
+        if (event.data?.connectArtifacts && event.data.id === selected && !board.hidden) {
+            send({ type: 'resume', id: selected });
+            return;
+        }
         const frame = event.data?.board;
-        if (!frame || event.origin !== location.origin || event.source !== board.contentWindow || !Number.isSafeInteger(frame.seq))
+        if (!frame || !Number.isSafeInteger(frame.seq))
             return;
         const session = selected;
         const reply = { seq: frame.seq };
@@ -3897,8 +4187,13 @@ Object.assign(window, { piWidgets: createWidgetsComponent });
         }
         if (session === selected && event.source === board.contentWindow) {
             board.contentWindow.postMessage(reply, location.origin);
-            if (frame.action === 'state' && latest?.id === session)
-                sendPreview(latest);
+            if (frame.action === 'state' && !reply.error) {
+                if (latest?.id === session)
+                    sendPreview(latest);
+                if (wantArtifacts)
+                    toFleet({ id: session, artifacts: true });
+                wantArtifacts = false;
+            }
         }
     });
     const button = (label, fn) => {
@@ -4046,10 +4341,14 @@ Object.assign(window, { piWidgets: createWidgetsComponent });
             setTimeout(() => URL.revokeObjectURL(url), 2000);
             return;
         }
+        if (data.openArtifacts && data.id === selected)
+            return artifacts();
         if (data.openBoard)
             return modeSwitch('fleet');
         if (data.sessions && selected !== data.selected) {
             latest = undefined;
+            if (selected)
+                wantArtifacts = false;
             selected = data.selected;
             delete $('chat').dataset.reading;
             if (!$('document').hidden && $('document').open)
@@ -5092,10 +5391,10 @@ input.form.onsubmit = e => {
     if (terminalHint() || current?.readOnly || current?.transferring || (!current?.managed && !current?.canFork) ||
         pending.has(current.id) || !input.value.trim())
         return;
-    const tabs = new Map([['/links', 'links'], ['/artifacts', 'files'], ['/bg', 'jobs'], ['/pi-lens', 'lens'], ['/mcp', 'mcp']]);
+    const tabs = new Map([['/links', 'links'], ['/bg', 'jobs'], ['/pi-lens', 'lens'], ['/mcp', 'mcp']]);
     const text = input.value.trim();
     const type = tabs.get(text);
-    const local = ['/fleet', '/skills', '/hotkeys'].includes(text);
+    const local = ['/fleet', '/artifacts', '/skills', '/hotkeys'].includes(text);
     composer.hide();
     if (type || local) {
         input.value = '';
@@ -5103,6 +5402,8 @@ input.form.onsubmit = e => {
         send('draft', { present: false });
         if (type)
             setResource(type);
+        else if (text === '/artifacts')
+            send('artifacts');
         else if (text === '/fleet')
             openFleet();
         else if (text === '/hotkeys') {

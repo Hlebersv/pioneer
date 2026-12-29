@@ -31,6 +31,12 @@ In the Pi terminal or Pioneer Chat:
 
 Keep the originating Pi session open for the Director. Planning, agents and synthesis can incur provider charges. Research tasks request inspection only; prompts are not a sandbox.
 
+## Artifact explorer
+
+Type `/artifacts` in Pi or Web Chat to browse an agent's files, diffs, tables and plots. In a connected workspace, open a file or the entire project in VS Code. For a remote machine, choose **Remote SSH** and supply the alias you use on your laptop. No Pioneer extension for VS Code is required.
+
+[File previews, snapshots and remote editing](docs/guide.md#artifact-explorer)
+
 ## Open the workspace
 
 Run `/pioneer` in Pi. Confirm, open [127.0.0.1:8319](http://127.0.0.1:8319/) and enter the key printed by Pi. Use `/pioneer close` to revoke access. **Treat the key like shell access.**

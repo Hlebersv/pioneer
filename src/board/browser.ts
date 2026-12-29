@@ -74,7 +74,7 @@ async function serveGraph(handle,expire,{port=0,monitor=false,reviewOnly=false,c
   const embedded=workspace && graphHtml('workspace');
   const protectedPage=workspace || monitor || reviewOnly || chatOnly;
   const methods=new Set(['state','artifact','inspect','review','answer']);
-  if(chatOnly && !reviewOnly) methods.add('message');
+  if(chatOnly && !reviewOnly) {methods.add('message');methods.add('editor');}
   const token=randomBytes(32).toString('base64url');
   const tickets=new Map();
   const idleMs=10*60*1000;

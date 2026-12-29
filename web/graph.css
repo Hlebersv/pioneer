@@ -51,7 +51,25 @@ progress::-webkit-progress-bar{background:transparent}progress::-webkit-progress
 #side details{border-bottom:1px solid var(--line);min-width:0}
 #runs pre,#files pre{max-height:52vh;overflow:auto;white-space:pre-wrap;overflow-wrap:anywhere;tab-size:2}
 #runs pre{color:#e1e9ee;background:#18232c;padding:12px;border-radius:6px;line-height:1.55}
-#artifact-search{position:sticky;top:0;z-index:1;background:white;width:100%;margin-bottom:6px;padding:8px;border:1px solid var(--line);border-radius:5px;font:inherit}
+#artifact-toolbar{position:sticky;top:-10px;z-index:1;background:white;display:flex;align-items:center;gap:8px;padding:6px 0}
+#artifact-search{min-width:0;flex:1;padding:8px;border:1px solid var(--line);border-radius:5px;font:inherit}
+#artifact-status:not(:empty){padding:6px 0;color:var(--muted)}
+.folder-row{display:flex;align-items:center;gap:7px;min-width:0;width:100%;text-align:left;background:none;border:0;padding:7px 2px;font-weight:600}
+.folder-row::before{content:'▸';color:var(--muted)}
+.folder-row[aria-expanded=true]::before{content:'▾'}
+.folder-row small{margin-left:auto}
+.folder-children{padding-left:12px;border-left:1px solid var(--line);margin-left:5px}
+#side .file-entry summary strong{font-family:inherit}
+.file-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:0 0 8px}
+.file-actions button,#editor-folder{font-size:12px;padding:5px 8px}
+#editor-dialog{max-width:min(495px,95vw);padding:20px;overflow-wrap:anywhere}
+#editor-dialog h2{margin:0 0 8px}
+#editor-path{white-space:pre-wrap;overflow-wrap:anywhere;user-select:all;max-height:25vh;overflow:auto;background:#f4f6f9;padding:10px}
+#editor-dialog select,#editor-alias{display:block;width:100%;padding:8px;font:inherit;margin:5px 0 12px;border:1px solid var(--line);border-radius:5px}
+#editor-note,#editor-host{font-size:12px;color:var(--muted)}
+#editor-open{background:var(--blue);color:white;text-decoration:none;padding:7px 10px;border-radius:6px}
+#editor-open:not([href]){opacity:.5;pointer-events:none}
+#editor-dialog .actions{justify-content:flex-end;flex-wrap:wrap}
 .no-results{display:block;padding:12px 0}
 #result-preview:not(:empty){padding:8px 0}
 .agent-activity{font-size:13px;font-variant-numeric:tabular-nums;margin:4px 0;line-height:1.55}

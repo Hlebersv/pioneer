@@ -6,9 +6,13 @@ The interactive workspace is a separate, opt-in mode. It binds to 127.0.0.1:8319
 
 An embedded Fleet view requests an initial `state` with `watch: true`. The workspace returns a `boardRevision` and sends subsequent `boardPatch` frames on the existing authenticated event channel. Each patch carries the selected session ID, base revision, revision and changed fields. A revision gap or `boardReset` requires a fresh snapshot; do not replay actions. The chat reducer validates text offsets once, then forwards a bounded display projection rather than full chat history to Fleet. Standalone clients can still request snapshots without subscribing.
 
+## Editor links
+
+Only a connected, interactive graph can request an editor target. The `editor` action takes a session ID and a kind (`workspace`, `file` or `copy`). File and copy requests include an owner key, artifact key and revision. The host resolves them against the current graph; it never opens a browser-supplied path. Copies contain only a bounded preview and live in a private temporary directory. The SSH alias stays in the browser. Following a VS Code URI is a separate user action, never a command executed on the server.
+
 ## Fleet reveal
 
-An active VS Code workspace can register a local notification socket under the same private directory as Bridge. The socket name identifies a workspace root by a digest. A launch notification carries only the existing session fingerprint and owner PID. The editor checks the live owner and workspace trust before revealing Fleet. This one-way action cannot answer prompts, run commands, acquire session ownership or read session data. The existing authorization prompt still gates the dashboard.
+With `PIONEER_REVEAL_EDITOR=1`, an active legacy VS Code workspace can register a local notification socket under the same private directory as Bridge. The socket name identifies a workspace root by a digest. A launch notification carries only the existing session fingerprint and owner PID. The editor checks the live owner and workspace trust before revealing Fleet. This one-way action cannot answer prompts, run commands, acquire session ownership or read session data. The existing authorization prompt still gates the dashboard.
 
 ## Pioneer-owned RPC
 

@@ -21,7 +21,7 @@ const bundle = [
   fs.readFileSync('node_modules/markdown-it/dist/browser/markdown-it.umd.min.js','utf8'),
   ';', compile('workspace/markdown'),
   'if (document.body.dataset.mode) {',
-  compile('canvas','experiments','library','view'),
+  compile('canvas','experiments','explorer','library','view'),
   '} else {',
   compile(...['tools','links','team','fleet','child-chat','composer','widgets','client','view'].map(name=>`workspace/${name}`)),
   '}', '})();', '',

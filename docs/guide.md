@@ -10,7 +10,7 @@ The plan belongs to one session and expires after ten minutes. A confirmed plan 
 
 **Fleet** opens first whenever a session is selected at startup, even before any agents start. Thoughts, Runs and Artifacts show the newest entries at the bottom. Open a tab or select an agent to jump to the latest entry. Scroll up to read older entries without following new ones. You can switch back to Chat while a swarm is running without being pulled back on each progress update.
 
-For a new `pi-subagents` run, terminal Pi looks for a compatible Pi Desk viewer in a trusted VS Code workspace containing the working directory. With Remote SSH, install the extension on the remote host. The extension reveals the existing Agents tab and matches the originating session. It does not resume a writer, connect to the terminal, or approve any requests. The usual permission to view history still applies.
+Pioneer uses the browser by default. It requires no Pioneer extension in VS Code. To keep the legacy editor reveal notification, set `PIONEER_REVEAL_EDITOR=1` on the Pi host.
 
 Without a matching window, Pi shows a non-blocking suggestion. Run `/pioneer-graph` locally or `/pioneer-graph web` over SSH to open that session. Use `/pioneer` for the full workspace. No additional shell or listener on a network port is started by the notification.
 
@@ -76,6 +76,19 @@ Team stores plans and posts under `~/.pi/pioneer/teams`. Child messages can star
 ## Live output
 
 Chat and Fleet use the same selected-session stream. In the workspace opened by `/pioneer`, public replies from the originating terminal are visible live after sign-in, even before you choose **Connect**. Sending messages and reviewing requests still require a separately approved Bridge connection. For other terminals, connect to see live output. Research streams the plan's criteria and assignments and the Director's response while they are being generated. **Fleet → Main → Thoughts** follows the current reply, public summaries and tool activity. Select a child to focus on its own activity. Only public text events supplied by the runner can be streamed; when a runner omits intermediate text, the dashboard shows its calls and recorded messages instead. The standalone graph and read-only monitor still refresh independently.
+
+## Artifact explorer
+
+Open **Fleet → Artifacts**, or type `/artifacts` in Web Chat. In a Pi terminal, `/artifacts [port]` shows the authenticated Web workspace URL with the explorer selected. It never places the access key in the URL. If the session is already open in that workspace, the tab switches directly.
+
+Expand an agent and its folders. Search by agent or path. Select a file to preview it, including captured edit diffs, plots, images and tables. **Download preview** saves the same bounded content, not the original bytes. The browser never executes artifact markup.
+
+For a connected terminal or a Web-created session:
+- **Open workspace** opens the current project folder in VS Code. **Open in VS Code** opens the verified project file. Successful write/edit receipts may also identify source files outside results directories. The project is not recursively indexed.
+- For a snapshot, an agent reply or a generated table, choose **Open copy in VS Code**. This creates a private, read-only preview on the Pi host, separate from the project. Use **Save As** to keep it. Copies are removed when the session view is disposed. A partial preview is still partial.
+- Choose **This computer** for a local Pi host. For a VM, choose **Remote SSH** and enter the SSH alias configured on your laptop, e.g. `my-vm`. Install Microsoft's Remote - SSH extension, not a Pioneer extension. The Web tunnel does not grant SSH access. The browser remembers the choice for this tab. If external links are blocked, use **Copy path** in the appropriate VS Code window.
+
+The editor does not start automatically. Disconnected history and read-only views have no editor actions. To access project files from a live terminal choose **Connect** and confirm in Pi.
 
 ## Runs and artifacts
 

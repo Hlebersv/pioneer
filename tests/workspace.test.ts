@@ -271,7 +271,7 @@ _, status = os.waitpid(pid,0)
 sys.exit(os.waitstatus_to_exitcode(status))
 `;
 
-test('a clean Pi package registers all three commands before and after /reload without dev dependencies',async t=>{
+test('a clean Pi package registers workspace and research commands before and after /reload without dev dependencies',async t=>{
   if(!process.env.PIONEER_SMOKE)return t.skip('Set PIONEER_SMOKE=1 to run against installed Pi.');
   const {spawn}=require('node:child_process');
   const {once}=require('node:events');
@@ -291,7 +291,7 @@ test('a clean Pi package registers all three commands before and after /reload w
   await fs.writeFile(path.join(agentDir,'settings.json'),JSON.stringify({packages:[pkg]}));
   await fs.writeFile(path.join(ext,'fixture.ts'),`module.exports=pi=>{
     pi.on('session_start',event=>{
-      const commands=pi.getCommands().filter(c=>['pioneer','pioneer-graph','research'].includes(c.name)).map(c=>c.name).sort();
+      const commands=pi.getCommands().filter(c=>['artifacts','pioneer','pioneer-graph','research'].includes(c.name)).map(c=>c.name).sort();
       require('node:fs').writeFileSync(require('node:path').join(process.env.HOME,event.reason+'.json'),JSON.stringify(commands));
     });
   };`);
@@ -319,7 +319,7 @@ test('a clean Pi package registers all three commands before and after /reload w
     await screen('Reloaded keybindings');
     for(const phase of ['startup','reload']){
       const commands=JSON.parse(await fs.readFile(path.join(root,`${phase}.json`),'utf8'));
-      assert.deepEqual(commands,['pioneer','pioneer-graph','research']);
+      assert.deepEqual(commands,['artifacts','pioneer','pioneer-graph','research']);
     }
     proc.stdin.write('/pioneer\r');
     await screen('Enable interactive web workspace?');

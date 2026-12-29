@@ -135,7 +135,12 @@ function createGraphComponent(embedded?:{
     if (n.key==='main') return 'primary';
     return n.active?'pending':'done';
   }
-  let selected='main',state,saving=false,offline=true,reading=false,challenge,revision='',inspection=0,lastRead=0;
+  type NodeInfo=AgentCard & {workflowStepKey?:string; agentId?:string; source?:string; waiting?:boolean;
+    writing?:string;liveTools?:{name:string;output?:string}[]};
+  let state:{id:string; title:string; main:NodeInfo; nodes:NodeInfo[]; connected:boolean; bridge?:boolean;
+    chatOnly?:boolean; canStop?:boolean; boardRevision?:number; review?:Review & {agentId?:string};
+    questions?:Questionnaire[]; queue?:QueueSnapshot; feed?:{key:string;kind:string;body:string;at:number}[]};
+  let selected='main',saving=false,offline=true,reading=false,challenge:string,revision='',inspection=0,lastRead=0;
   const cards=new Map();
   const surface=window.piCanvas($);
   function cube() {
@@ -410,7 +415,8 @@ function createGraphComponent(embedded?:{
         preview.append(el('div','overline','Latest update'),markdown(progress));
       }
     }
-    const empty=output || progress || n.writing || n.liveTools?.length || n.tool || main?'':n.active?'Waiting for a public update…':'No public message recorded.';
+    const fallback=n.active?'Waiting for a public update…':'No public message recorded.';
+    const empty=output || progress || n.writing || n.liveTools?.length || n.tool || main?'':fallback;
     liveFeed(items.map(displayUpdate),empty);
     showLive();
   }
@@ -564,6 +570,11 @@ function createGraphComponent(embedded?:{
   }
   function onSessionEvent(event:ViewFrame) {
     if(!shared || lifetime?.signal.aborted || !event)return;
+    if(event.artifacts && state && event.id===state.id){
+      selected='main';
+      $('tab-artifacts').click();
+      return;
+    }
     if(event.reveal && state && event.id===state.id){keepPosition(true)();return;}
     if(event.preview){
       if(state && event.id!==state.id)return;

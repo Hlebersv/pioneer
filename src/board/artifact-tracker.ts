@@ -47,8 +47,13 @@ function usable(info: Stats, name: string) {
 
 // A path is always generated on the host. Pin the observed version through
 // the read, including the parent directories (O_NOFOLLOW covers only the leaf).
-export async function inspect(root: string, name: string) {
-  if (!allowedOutput(name)) return;
+export async function inspect(root: string, name: string, recorded = false) {
+  // Successful write/edit receipts may describe source files outside output
+  // folders. These paths are never used to broaden the directory scan.
+  if (!allowedOutput(name)) {
+    if (!recorded || name.length>1024 || !name.split('/').every(part=>safePart(part,false,false))) return;
+    if (!extensions.test(name) && !/\.(?:txt|log|py|r|jl|go|rs|js|ts|tsx|jsx|sql|tex|css|sh|java|cpp|h|c|diff|patch)$/i.test(name)) return;
+  }
   const full = path.join(root, name);
   const stat = await fs.lstat(full);
   if (!usable(stat, name) || (await fs.realpath(full)) !== full) return;

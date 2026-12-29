@@ -245,7 +245,7 @@ function attach(pi) {
     const {observeLaunches,revealFleet}=require('./fleet-launch');
     observeLaunches(pi,async ctx=>{
       const entry=state;
-      if(!entry?.open)return false;
+      if(process.env.PIONEER_REVEAL_EDITOR!=='1' || !entry?.open)return false;
       const dir=await privateDir(os.homedir(),false);
       return state===entry && entry.open && revealFleet(dir,ctx.cwd,entry.key);
     },()=>graphOpen() || workspaceOpen() || bridge?.connected());

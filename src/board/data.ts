@@ -116,6 +116,7 @@ interface Command {
   ended?: number;
   tool: string;
   command: string;
+  outputPath?: string;
   name: string;
   status: string;
   body: string;
@@ -146,6 +147,7 @@ function startCommand(
     at,
     tool: clean(tool).slice(0, 100),
     command: source.slice(0, 32768),
+    outputPath: ['write','edit'].includes(tool) ? path : undefined,
     name,
     body: '',
     clipped: source.length > 32768,
@@ -547,7 +549,7 @@ function boardLibrary() {
           -1,
           Number(msg.started) || at,
           msg.text,
-          { path: msg.target },
+          { path: msg.files?.[0] || msg.target },
           display
         );
         const content = [nestedCalls(display.calls), display.output].filter(Boolean).join('\n\n');

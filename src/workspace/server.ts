@@ -123,6 +123,11 @@ async function startWorkspace({port=8319,cwd=process.cwd(),root=path.join(os.hom
   }
   const page=await serveGraph(handle,dispose,{port,workspace:{html:workspaceHtml,connect,revoke}})
     .catch(error=>{unsubscribe?.();throw error;});
-  return {address:page.address,key:page.key,close(){page.close();return dispose();}};
+  return {address:page.address,key:page.key,
+    showArtifacts(){
+      if(app.authorized && preferredSession && app.selected===preferredSession)
+        postMessage({openArtifacts:true,id:preferredSession});
+    },
+    close(){page.close();return dispose();}};
 }
 module.exports={startWorkspace};

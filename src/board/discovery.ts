@@ -2,6 +2,7 @@ import fs from 'node:fs/promises';
 import path from 'node:path';
 import { ArtifactTracker, allowedOutput, inspect, OutputFile } from './artifact-tracker';
 import { digest, EVIDENCE, Evidence, Owner, Previews, RunTracker } from './run-tracker';
+import type { EditorFile } from './editor';
 import { printedTable } from './formats';
 export { EVIDENCE };
 
@@ -9,7 +10,7 @@ function kind(name: string) {
   if (/\.(png|jpe?g|svg|pdf)$/i.test(name)) return 'Figure';
   if (/\.(md|markdown)$/i.test(name)) return 'Report';
   if (/(?:\.plotly\.json|\.html)$/i.test(name)) return 'Plotly';
-  return 'Table';
+  return /\.(csv|json|xlsx)$/i.test(name) ? 'Table' : 'File';
 }
 
 // Supplemental attribution for a literal save. Log text, chat messages and
@@ -110,8 +111,9 @@ function timedOwners(windows: Interval[], at: number) {
   return owners;
 }
 
-function attach(file: OutputFile, owner: Owner, ref: string, previews: Previews) {
+function attach(file: OutputFile, owner: Owner, ref: string, previews: Previews, targets: Map<string,EditorFile>) {
   const { name, stat, rev, read } = file;
+  const source={name,revision:digest(rev),recorded:!allowedOutput(name)};
   // A journal snapshot is historical. Suppress only the disk version
   // attributable to that same write, never a later overwrite.
   if (owner.artifacts.some(a => a.name === name && a.type === 'Write snapshot')) {
@@ -127,20 +129,31 @@ function attach(file: OutputFile, owner: Owner, ref: string, previews: Previews)
         at <= cmd.ended + 1
       );
     });
-    if (sameWrite) return;
+    if (sameWrite) {
+      const snapshot=owner.artifacts.find(item=>item.name===name && item.type==='Write snapshot');
+      targets.set(snapshot.key,source);
+      return;
+    }
   }
   const key = digest(JSON.stringify([owner.key, ref, name, rev]));
+  targets.set(key,source);
   previews.set(key, read);
   owner.artifacts.push({ key, name, type: kind(name), at: stat.mtimeMs, revision: digest(rev) });
 }
 
-function indexEvidence(owners: Owner[], previews: Previews) {
+function indexEvidence(owners: Owner[], previews: Previews, root?:string) {
   const claims = new Map<string, Claim[]>();
   for (const owner of owners) {
     for (const artifact of owner.artifacts.slice().reverse()) {
       const cmd = artifact[EVIDENCE];
       if (!cmd) continue;
-      for (const name of outputNames(cmd)) {
+      const names=outputNames(cmd);
+      if(root && cmd.status==='completed' && cmd.outputPath && cmd.at && cmd.ended &&
+          ['write','edit'].includes(cmd.tool) && !cmd.outputPath.split('/').includes('..')){
+        const name=path.relative(root,path.resolve(root,cmd.outputPath));
+        if(name && !name.startsWith('.') && !path.isAbsolute(name))names.add(name);
+      }
+      for (const name of names) {
         if (!claims.has(name)) {
           if (claims.size >= 64) continue;
           claims.set(name, []);
@@ -161,6 +174,7 @@ function indexEvidence(owners: Owner[], previews: Previews) {
 
 export async function discover(state, workspace?: string, tracker?: BoardTracker) {
   const previews: Previews = new Map();
+  const targets=new Map<string,EditorFile>();
   const nodes = state.nodes.map(n => ({ ...n, artifacts: [...(n.artifacts || [])] }));
   const groups = (state.contributions || []).map(n => ({ ...n, artifacts: [...n.artifacts] }));
   const folder =
@@ -169,21 +183,22 @@ export async function discover(state, workspace?: string, tracker?: BoardTracker
   const scope = tracker?.bind(root, state.id);
   if (scope) await scope.jobs.project(state.id, nodes, groups, previews);
   const owners: Owner[] = [...nodes, ...groups];
-  const claims = indexEvidence(owners, previews);
+  const claims = indexEvidence(owners, previews, root);
   if (root) {
     const attached = new Set<string>();
     const shared: Owner = { key: 'shared-outputs', title: 'Shared · unassigned', artifacts: [] };
     // An explicit successful save is stronger evidence than scheduling overlap.
     await Promise.all(
       [...claims].map(async ([name, candidates]) => {
-        const file = await inspect(root, name).catch(() => null);
+        const recorded=candidates.some(({cmd})=>Boolean(cmd.outputPath));
+        const file = await inspect(root, name, recorded).catch(() => null);
         if (!file) return;
         const matches = candidates.filter(
           ({ cmd }) => file.stat.mtimeMs >= cmd.at - 1 && file.stat.mtimeMs <= cmd.ended + 1
         );
         if (matches.length !== 1) return;
         const { owner, ref } = matches[0];
-        attach(file, owner, ref, previews);
+        attach(file, owner, ref, previews, targets);
         attached.add(name);
       })
     );
@@ -198,16 +213,18 @@ export async function discover(state, workspace?: string, tracker?: BoardTracker
         if (!writers.size) writers = timedOwners(runs, at);
         if (!writers.size) continue;
         const target = writers.size === 1 ? [...writers][0] : shared;
-        attach(file, target, 'observed', previews);
+        attach(file, target, 'observed', previews, targets);
         if (++count >= 128) break;
       }
     }
     if (shared.artifacts.length) groups.push(shared);
-    for (const owner of [...nodes, ...groups])
+    for (const owner of [...nodes, ...groups]) {
+      owner.artifacts = owner.artifacts.map(item => targets.has(item.key) ? {...item, onDisk:true} : item);
       owner.artifacts.sort((a, b) => (b.at || 0) - (a.at || 0) || a.name.localeCompare(b.name));
+    }
   }
   return {
     state: { ...state, nodes, contributions: groups, filteredOutputs: scope?.artifacts.filtered || 0 },
-    previews,
+    previews, targets, root,
   };
 }

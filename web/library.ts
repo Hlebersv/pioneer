@@ -7,6 +7,8 @@ function createLibraryComponent({ $, el, ask, lab }) {
     search = $('artifact-search'),
     viewer = $('lab');
   const mounted = new Map<string, HTMLDetailsElement>();
+  const explorer = window.piExplorer({$,el,ask});
+  let editor=false;
   let session: string | undefined,
     agent = '',
     entries = [],
@@ -14,6 +16,7 @@ function createLibraryComponent({ $, el, ask, lab }) {
     tokens = false,
     filtered = 0;
   function reset() {
+    explorer.reset();
     mounted.clear();
     stamp = '';
     agent = '';
@@ -111,6 +114,10 @@ function createLibraryComponent({ $, el, ask, lab }) {
     return seconds >= 60 ? `${Math.floor(seconds / 60)}m ${seconds % 60}s` : `${seconds}s`;
   }
   function draw() {
+    // A replacement on disk gets a new identity. Reopen its preview only
+    // under the original agent, never another agent with a matching name.
+    const opened=new Set<string>();
+    for(const row of mounted.values())if(row.open && row.dataset.source)opened.add(row.dataset.source);
     const query = (search.value || '').trim().toLowerCase();
     const visible = entries.filter(
       item =>
@@ -130,6 +137,7 @@ function createLibraryComponent({ $, el, ask, lab }) {
       });
     if (!agent && tokens && (!query || 'tokens by agent'.includes(query)))
       visible.unshift({ key: 'usage', name: 'Tokens by agent', group: 'charts', type: 'Chart' });
+    const tree:{item:ExplorerFile; row:HTMLDetailsElement}[]=[];
     const keep = new Set<string>(),
       positions = new Map([
         [calls, 0],
@@ -140,9 +148,13 @@ function createLibraryComponent({ $, el, ask, lab }) {
       const parent = code ? calls : files;
       const row = mounted.get(item.key) || disclosure(item);
       mounted.set(item.key, row);
+      if(item.onDisk){
+        row.dataset.source=JSON.stringify([item.owner,item.name]);
+        if(opened.has(row.dataset.source))row.open=true;
+      }
       keep.add(item.key);
       const rev = JSON.stringify([
-        item.revision,
+        item.revision, editor, item.onDisk,
         item.status,
         item.title,
         item.name,
@@ -155,7 +167,7 @@ function createLibraryComponent({ $, el, ask, lab }) {
         row.dataset.rev = rev;
         const time = item.at ? new Date(item.at).toLocaleTimeString() : '';
         const label = [
-          !agent && item.title,
+          code && !agent && item.title,
           item.tool,
           item.taskId,
           item.status || item.type,
@@ -167,6 +179,7 @@ function createLibraryComponent({ $, el, ask, lab }) {
           .join(' · ');
         row.firstElementChild.replaceChildren(el('strong', '', item.name), el('small', '', label));
         if (code) row.firstElementChild.lastElementChild.append(el('span', 'run-time'));
+        else explorer.actions(row,item);
         if (row.open) void (row as HTMLDetailsElement & { refresh(): void }).refresh();
       }
       if (code) {
@@ -175,9 +188,11 @@ function createLibraryComponent({ $, el, ask, lab }) {
         if (clock) clock.textContent = duration ? ` · ${duration}` : '';
       }
       const i = positions.get(parent);
-      if (parent.children[i] !== row) parent.insertBefore(row, parent.children[i] || null);
+      if (!code) tree.push({item,row});
+      else if (parent.children[i] !== row) parent.insertBefore(row, parent.children[i] || null);
       positions.set(parent, i + 1);
     }
+    explorer.organize(tree,Boolean(query));
     for (const [key, row] of mounted)
       if (!keep.has(key)) {
         if (viewer.parentElement === row) lab.close();
@@ -212,7 +227,9 @@ function createLibraryComponent({ $, el, ask, lab }) {
     })));
     tokens = state.nodes.some(n => Number.isFinite(n.tokens));
     filtered = state.filteredOutputs || 0;
-    const signature = JSON.stringify([next, tokens, filtered]);
+    editor=Boolean(state.editor);
+    explorer.update(state.id,editor,Boolean(state.canConnect));
+    const signature = JSON.stringify([next, tokens, filtered, editor]);
     if (stamp === signature) {
       for (const item of entries) {
         if (item.status !== 'running') continue;

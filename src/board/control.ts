@@ -7,6 +7,7 @@ const { publicSummary } = require('../shared/live');
 // The graph has no general-purpose RPC or prompt-command endpoint. Targets
 // come from the parent session, never from a run ID supplied by the page.
 import { BoardTracker, discover } from './discovery';
+import { PreviewCopies, resolveFile, target } from './editor';
 function graphControl({
   snapshot,
   valid,
@@ -18,6 +19,7 @@ function graphControl({
   workspace = () => undefined,
 }) {
   const tracker = new BoardTracker();
+  const copies = new PreviewCopies();
   let ticket: { code: string; scope: string; owner: unknown; until: number },
     writing = false;
   const check = () => {
@@ -27,23 +29,40 @@ function graphControl({
     check();
     const current = await snapshot();
     check();
-    const { state, previews } =
-      message?.action === 'state' || message?.action === 'artifact'
+    const editor=message?.action==='editor';
+    const { state, previews, targets, root } =
+      message?.action === 'state' || message?.action === 'artifact' || editor
         ? await discover(current, current.connected ? workspace() : undefined, tracker)
-        : { state: current, previews: new Map() };
+        : { state: current, previews: new Map(), targets:undefined, root:undefined };
     check();
     const { nodes, main, connected } = state;
     const runs = [...new Set(nodes.filter(n => n.active && n.source === 'async').map(n => n.id))].sort();
     const canStop = connected && (main.active || runs.length > 0);
-    if (message?.action === 'state') return { ...state, canStop };
-    if (message?.action === 'artifact' && artifact) {
+    if (message?.action === 'state') return { ...state, canStop, editor: Boolean(root) };
+    if (editor) {
+      if(!root || !connected || message.sessionId!==state.id)throw new Error('Connect to this workspace first.');
+      if(message.kind==='workspace')return target(root,'workspace');
+      if(!['file','copy'].includes(message.kind))throw new Error('Unknown editor action.');
+    }
+    if ((editor || message?.action === 'artifact') && artifact) {
       const file = [main, ...nodes, ...(state.contributions || [])]
         .find(n => n.key === message.key)
         ?.artifacts?.find(a => a.key === message.file);
       if (!file) throw new Error('Artifact no longer available.');
+      if(editor && file.revision!==message.revision)throw new Error('Artifact changed. Refresh and try again.');
+      if(editor && message.kind==='file'){
+        const source=targets.get(file.key);
+        if(!source)throw new Error('No current workspace file. Open a copy instead.');
+        const path=await resolveFile(root,source);
+        check();
+        return target(path,'file');
+      }
       const preview = await (previews.has(file.key) ? previews.get(file.key)() : artifact(file.key));
       check();
-      return preview;
+      if(!editor)return preview;
+      const copy=await copies.create(preview);
+      check();
+      return copy;
     }
     if (!connected) throw new Error('Connect to this session first.');
     if (message?.action === 'review' && review) {
@@ -140,7 +159,7 @@ function graphControl({
       if (message.action === 'state') delete result.owner;
       return result;
     },
-    { close: () => tracker.close() }
+    { close: () => {tracker.close();return copies.close().catch(()=>{});} }
   );
 }
 

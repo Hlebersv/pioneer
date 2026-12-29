@@ -4,7 +4,7 @@ const {short,compact,project} = require('./model');
 const {mcpRows} = require('../shared/mcp-status');
 
 const local = {
-  links:'Browse links by hostname',artifacts:'Open files from this session',
+  links:'Browse links by hostname',artifacts:'Open the Fleet artifact explorer',
   bg:'View background tasks','pi-lens':'Review Pi Lens diagnostics',
   fleet:'Show subagents and plan a swarm',skills:'Browse skills',mcp:'Show MCP connections',
   hotkeys:'Show dashboard keyboard shortcuts'
@@ -25,7 +25,7 @@ const terminal = {
   share:'Share a session',bug:'Prepare a bug report',trust:'Manage project trust',
   reload:'Reload Pi runtime resources',changelog:'Show the changelog'
 };
-const hidden = new Set(['dashboard-navigate','subagents-inspect-rpc','pioneer','pioneer-graph']);
+const hidden = new Set(['dashboard-navigate','subagents-inspect-rpc','pioneer','pioneer-graph','artifacts']);
 const own = (obj,key)=>Object.hasOwn(obj,key);
 
 const terminalWhenAttached = new Set(['tree','settings','quit','export']);

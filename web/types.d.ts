@@ -53,6 +53,7 @@ interface Window {
   piChildChat:typeof createChildChatComponent;
   piExperiments:typeof createExperiments;
   piLibrary:typeof createLibraryComponent;
+  piExplorer:typeof createExplorer;
   piCanvas:typeof createCanvasComponent;
   piMarkdown:typeof createMarkdownComponent;
   piLinks:typeof createLinksComponent;

@@ -3,6 +3,18 @@
   const $=((id:string)=>document.getElementById(id)) as DeskLookup;
   const key=`desk.workspace.${document.body.dataset.instance}`;
   let board=$('board');
+  let wantArtifacts=location.hash==='#artifacts';
+  function artifacts(){
+    if(!selected)return;
+    const loaded=board.hasAttribute('src');
+    wantArtifacts=true;
+    modeSwitch('fleet');
+    if(loaded){
+      toFleet({id:selected,artifacts:true});
+      if(latest?.id===selected)wantArtifacts=false;
+    }
+  }
+  window.addEventListener('hashchange',()=>{if(location.hash==='#artifacts')artifacts();});
   const dialogs=new Map();
   const layouts = ['chat','fleet'] as const;
   let ticket:string,channel:string,receive:(frame:ViewFrame)=>void,selected:string;
@@ -55,6 +67,7 @@
   }
   function send(message){
     if(message.type==='ready' && !channel) return;
+    if(message.type==='artifacts')return artifacts();
     if(message.type==='graph') return modeSwitch('fleet');
     if(message.type==='select') document.body.classList.remove('show-sessions');
     void invoke('chat',message).catch(e=>{
@@ -77,15 +90,24 @@
   }
   window.piDesk={send,preview:sendPreview,listen:fn=>{receive=fn;}};
   window.addEventListener('message',async event=>{
+    if(event.origin!==location.origin || event.source!==board.contentWindow)return;
+    if(event.data?.connectArtifacts && event.data.id===selected && !board.hidden){
+      send({type:'resume',id:selected});
+      return;
+    }
     const frame=event.data?.board;
-    if(!frame || event.origin!==location.origin || event.source!==board.contentWindow || !Number.isSafeInteger(frame.seq)) return;
+    if(!frame || !Number.isSafeInteger(frame.seq)) return;
     const session=selected;
     const reply:{seq:number;data?:unknown;error?:string}={seq:frame.seq};
     try {reply.data=await invoke('board',frame,session);}
     catch(e){reply.error=e.message;}
     if(session===selected && event.source===board.contentWindow) {
       board.contentWindow.postMessage(reply,location.origin);
-      if(frame.action==='state' && latest?.id===session)sendPreview(latest);
+      if(frame.action==='state' && !reply.error){
+        if(latest?.id===session)sendPreview(latest);
+        if(wantArtifacts)toFleet({id:session,artifacts:true});
+        wantArtifacts=false;
+      }
     }
   });
   const button=(label,fn)=>{
@@ -176,9 +198,11 @@
       const url=URL.createObjectURL(new Blob([data.download.text],{type:'application/octet-stream'}));
       const a=document.createElement('a');a.href=url;a.download=data.download.name;a.click();setTimeout(()=>URL.revokeObjectURL(url),2000);return;
     }
+    if(data.openArtifacts && data.id===selected)return artifacts();
     if(data.openBoard) return modeSwitch('fleet');
     if(data.sessions && selected!==data.selected){
       latest=undefined;
+      if(selected)wantArtifacts=false;
       selected=data.selected;
       delete $('chat').dataset.reading;
       if(!$('document').hidden && $('document').open) $('document').close();

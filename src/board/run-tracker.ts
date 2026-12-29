@@ -11,6 +11,7 @@ export const EVIDENCE = Symbol.for('pi-desk.output-evidence');
 export interface Evidence {
   tool: string;
   command: string;
+  outputPath?: string;
   body: string;
   status: string;
   at: number;
