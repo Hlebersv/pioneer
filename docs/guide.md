@@ -81,7 +81,7 @@ Chat and Fleet use the same selected-session stream. In the workspace opened by 
 
 Open **Fleet → Artifacts**, or type `/artifacts` in Web Chat. In a Pi terminal, `/artifacts [port]` shows the authenticated Web workspace URL with the explorer selected. It never places the access key in the URL. If the session is already open in that workspace, the tab switches directly.
 
-Expand an agent and its folders. Search by agent or path. Select a file to preview it, including captured edit diffs, plots, images and tables. **Download preview** saves the same bounded content, not the original bytes. The browser never executes artifact markup.
+Select **Main** to see every agent's artifacts, including Main's own commands, diffs and logs. Select one agent to see only its artifacts. Expand an agent and its folders, or search by agent or path. Each file row has one action, **Open in VS Code** or **Open copy in VS Code**, beside its name. Expanding the row only previews the content. Select a file to preview it, including captured edit diffs, plots, images and tables. **Download preview** saves the same bounded content, not the original bytes. The browser never executes artifact markup.
 
 For a connected terminal or a Web-created session:
 - **Open workspace** opens the current project folder in VS Code. **Open in VS Code** opens the verified project file. Successful write/edit receipts may also identify source files outside results directories. The project is not recursively indexed.

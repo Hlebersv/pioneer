@@ -136,7 +136,7 @@ function createGraphComponent(embedded?:{
     return n.active?'pending':'done';
   }
   type NodeInfo=AgentCard & {workflowStepKey?:string; agentId?:string; source?:string; waiting?:boolean;
-    writing?:string;liveTools?:{name:string;output?:string}[]};
+writing?:string;reasoning?:string;liveTools?:{name:string;output?:string}[]};
   let state:{id:string; title:string; main:NodeInfo; nodes:NodeInfo[]; connected:boolean; bridge?:boolean;
     chatOnly?:boolean; canStop?:boolean; boardRevision?:number; review?:Review & {agentId?:string};
     questions?:Questionnaire[]; queue?:QueueSnapshot; feed?:{key:string;kind:string;body:string;at:number}[]};
@@ -280,7 +280,7 @@ function createGraphComponent(embedded?:{
     const main=selected==='main';
     const blocks:string[][]=[];
     if(main && live && state && live.id===state.id){
-      if(live.summary || live.thinking)blocks.push(['Thinking',live.summary || 'Thinking…']);
+      if(live.summary && live.thinking)blocks.push(['Thinking',live.summary]);
       if(live.text)blocks.push(['Writing…',live.text]);
       for(const row of live.research || [])blocks.push([row.label,row.text]);
       for(const tool of live.tools)blocks.push([
@@ -291,6 +291,7 @@ function createGraphComponent(embedded?:{
     for(const child of state?.nodes || []){
       if(!child.active || (!main && child.key!==selected))continue;
       if(child.writing)blocks.push([`${child.title} · Writing…`,child.writing]);
+      if(child.reasoning)blocks.push([`${child.title} · Thinking`,child.reasoning]);
       if(child.liveTools?.length){
         for(const tool of child.liveTools)blocks.push([
           `${child.title} · Running · ${tool.name}`,tool.output || ''

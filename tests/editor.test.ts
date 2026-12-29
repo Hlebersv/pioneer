@@ -46,6 +46,33 @@ test('editor resolves only the current owner and revision; never trusts a client
   await assert.rejects(editor({kind:'copy',file:'history',revision:'r1'}));
 });
 
+test('a child reasoning summary is exposed per step while raw thinking deltas stay private',async()=>{
+  const {parseEvents}=require('../src/board/data');
+  const run={runId:'demo',startedAt:1};
+  const base={subagentRunId:'demo',subagentStepIndex:0,subagentSource:'child'};
+  const update=(part)=>({...base,type:'message_update',assistantMessageEvent:part});
+  let history=parseEvents(run,{body:[
+    update({type:'thinking_delta',delta:'hidden chain'}),
+    update({type:'thinking_delta',delta:'more hidden'}),
+    {type:'thinking_start'},
+    update({type:'text_delta',delta:'Draft'}),
+    update({type:'thinking_delta',delta:'x',redacted:true})
+  ].map(e=>JSON.stringify(e)).join('\n'),start:true});
+  assert.equal(history.nodes,undefined);
+  assert.deepEqual([...history.writing.values()],['Draft']);
+  assert.deepEqual([...history.reasoning.values()],[]);
+  history=parseEvents(run,{body:[
+    update({type:'response.reasoning_summary_text.delta',delta:'Public '}),
+    update({type:'response.reasoning_summary_text.delta',delta:'summary',redacted:true}),
+    update({type:'response.reasoning_summary_part.done'}),
+    update({type:'response.reasoning_summary_text.delta',delta:'kept'})
+  ].map(e=>JSON.stringify(e)).join('\n'),start:false},history);
+  assert.deepEqual([...history.reasoning.values()],['Public \n\nkept']);
+  history=parseEvents(run,{body:[{...base,type:'message_end',message:{role:'assistant',content:'Done'}}]
+    .map(e=>JSON.stringify(e)).join('\n'),start:false},history);
+  assert.equal(history.reasoning.size,0);
+});
+
 test('successful writes can open project sources but failed calls, symlinks and private files cannot',async t=>{
   const {root}=await setup(t);
   const {boardLibrary}=require('../src/board/data');

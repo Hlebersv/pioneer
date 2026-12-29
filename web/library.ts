@@ -7,7 +7,8 @@ function createLibraryComponent({ $, el, ask, lab }) {
     search = $('artifact-search'),
     viewer = $('lab');
   const mounted = new Map<string, HTMLDetailsElement>();
-  const explorer = window.piExplorer({$,el,ask});
+  const explorer = window.piExplorer.create({$,el,ask});
+  const openArtifact=(item:ExplorerFile)=>window.piExplorer.open(item);
   let editor=false;
   let session: string | undefined,
     agent = '',
@@ -50,11 +51,20 @@ function createLibraryComponent({ $, el, ask, lab }) {
     }
   }
   function disclosure(item) {
+    // One click previews; the explicit action opens the verified target.
+    const open=document.createElement('button');
+    open.type='button';
+    open.className='file-open';
+    open.textContent='Open in VS Code';
+    open.hidden=!editor;
+    open.setAttribute('aria-label',`Open ${item.name.split('/').pop()} in VS Code`);
+    open.onclick=()=>openArtifact(item);
     const row = document.createElement('details');
     const summary = el('summary'),
       body = el('pre');
     row.className = item.type === 'Command' ? 'call' : 'file-entry';
     row.dataset.key = item.key;
+    summary.append(open);
     row.append(summary, body);
     let seq = 0,
       loaded = '';
@@ -107,6 +117,10 @@ function createLibraryComponent({ $, el, ask, lab }) {
     Object.assign(row, { refresh: read });
     return row;
   }
+  // Artifact rows share the same identity as long as their path is stable.
+  function identity(item) {
+    return item.owner ? JSON.stringify([item.owner,item.name]) : '';
+  }
   function elapsed(at: number, ended: number, status: string) {
     const until = ended || (status === 'running' ? Date.now() : 0);
     if (!at || until < at) return '';
@@ -124,7 +138,7 @@ function createLibraryComponent({ $, el, ask, lab }) {
         (!agent || agent === item.owner) &&
         (item.type === 'Command' ||
           !query ||
-          [item.name, item.title, item.type].some(v => v?.toLowerCase().includes(query)))
+          [item.name, item.title, item.owner ? '' : item.type].some(v => v?.toLowerCase().includes(query)))
     );
     const datasets = visible.filter(item => ['tables', 'charts'].includes(lab.category(item)));
     lab.compare(datasets.map(item => item.key));
@@ -148,9 +162,12 @@ function createLibraryComponent({ $, el, ask, lab }) {
       const parent = code ? calls : files;
       const row = mounted.get(item.key) || disclosure(item);
       mounted.set(item.key, row);
-      if(item.onDisk){
-        row.dataset.source=JSON.stringify([item.owner,item.name]);
-        if(opened.has(row.dataset.source))row.open=true;
+      if(item.onDisk && opened.has(row.dataset.source=identity(item)))row.open=true;
+      // Synthetic comparison rows own no file and carry no action.
+      const open=row.querySelector('.file-open') as HTMLButtonElement | null;
+      if(open){
+        open.hidden=!editor || !item.owner || code || !!item.group;
+        open.textContent=item.onDisk?'Open in VS Code':'Open copy in VS Code';
       }
       keep.add(item.key);
       const rev = JSON.stringify([
@@ -177,9 +194,14 @@ function createLibraryComponent({ $, el, ask, lab }) {
         ]
           .filter(Boolean)
           .join(' · ');
-        row.firstElementChild.replaceChildren(el('strong', '', item.name), el('small', '', label));
-        if (code) row.firstElementChild.lastElementChild.append(el('span', 'run-time'));
-        else explorer.actions(row,item);
+        const title=row.firstElementChild;
+        title.replaceChildren(el('strong', '', code ? item.name : item.name.split('/').pop()), el('small', '', label));
+        // The label is rebuilt above; keep the row action mounted with it.
+        if (code) title.lastElementChild.append(el('span', 'run-time'));
+        else {
+          title.append(open);
+          explorer.actions(row,item);
+        }
         if (row.open) void (row as HTMLDetailsElement & { refresh(): void }).refresh();
       }
       if (code) {
@@ -188,6 +210,8 @@ function createLibraryComponent({ $, el, ask, lab }) {
         if (clock) clock.textContent = duration ? ` · ${duration}` : '';
       }
       const i = positions.get(parent);
+      // Main's commands stay in Runs. Everything a child or tool saved,
+      // including a Main run, is a file in the agent tree.
       if (!code) tree.push({item,row});
       else if (parent.children[i] !== row) parent.insertBefore(row, parent.children[i] || null);
       positions.set(parent, i + 1);
@@ -246,6 +270,7 @@ function createLibraryComponent({ $, el, ask, lab }) {
   function focus(key: string) {
     const next = key === 'main' ? '' : key;
     if (next === agent) return;
+    // Main shows every agent's results. A child shows only its own artifacts.
     agent = next;
     search.value = '';
     for (const row of mounted.values()) row.open = false;

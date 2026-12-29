@@ -1,14 +1,5 @@
 'use strict';
 
-interface ExplorerFile {
-  key: string;
-  name: string;
-  owner?: string;
-  title?: string;
-  revision?: string | number;
-  onDisk?: boolean;
-  type: string;
-}
 interface EditorLocation {
   kind: 'file' | 'copy' | 'workspace';
   path: string;
@@ -179,6 +170,7 @@ function createExplorer({$,el,ask}) {
     toggle.setAttribute('aria-expanded',String(!children.hidden));
     return box;
   }
+  const openItem=(item:ExplorerFile)=>item.owner && editor ? open(item.onDisk?'file':'copy',item) : Promise.resolve();
   function organize(rows:{item:ExplorerFile;row:HTMLDetailsElement}[],filtering:boolean){
     const used=new Set<string>();
     const positions=new Map<HTMLElement,number>();
@@ -209,10 +201,24 @@ function createExplorer({$,el,ask}) {
       }
       row.firstElementChild.firstElementChild.textContent=leaf;
       row.title=item.name;
+      // An unowned file is Main's own result. It sits beside the agents.
+      if(!item.owner){
+        const id=JSON.stringify(['main']);
+        if(!used.has(id)){place(parent,folder(id,'Main',filtering));used.add(id);}
+        parent=groups.get(id).lastElementChild as HTMLElement;
+        const badge=groups.get(id).firstElementChild.lastElementChild;
+        badge.textContent=String(Number(badge.textContent)+1);
+      }
       place(parent,row);
     }
     for(const [id,box] of groups)if(!used.has(id)){box.remove();groups.delete(id);}
   }
-  return {actions,organize,update,reset};
+  return {actions,organize,open:openItem,update,reset};
 }
-Object.assign(window,{piExplorer:createExplorer});
+// The library owns one explorer per graph. Its row buttons reach the live
+// instance without a second global registry.
+const instances:{open:(item:ExplorerFile)=>Promise<void>}[]=[];
+Object.assign(window,{piExplorer:{
+  create(options){const api=createExplorer(options);instances.push(api);return api;},
+  open:(item:ExplorerFile)=>instances.length ? instances[instances.length-1].open(item) : Promise.resolve()
+}});

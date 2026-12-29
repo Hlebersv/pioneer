@@ -1411,6 +1411,7 @@ function createExplorer({ $, el, ask }) {
         toggle.setAttribute('aria-expanded', String(!children.hidden));
         return box;
     }
+    const openItem = (item) => item.owner && editor ? open(item.onDisk ? 'file' : 'copy', item) : Promise.resolve();
     function organize(rows, filtering) {
         const used = new Set();
         const positions = new Map();
@@ -1443,6 +1444,16 @@ function createExplorer({ $, el, ask }) {
             }
             row.firstElementChild.firstElementChild.textContent = leaf;
             row.title = item.name;
+            if (!item.owner) {
+                const id = JSON.stringify(['main']);
+                if (!used.has(id)) {
+                    place(parent, folder(id, 'Main', filtering));
+                    used.add(id);
+                }
+                parent = groups.get(id).lastElementChild;
+                const badge = groups.get(id).firstElementChild.lastElementChild;
+                badge.textContent = String(Number(badge.textContent) + 1);
+            }
             place(parent, row);
         }
         for (const [id, box] of groups)
@@ -1451,15 +1462,20 @@ function createExplorer({ $, el, ask }) {
                 groups.delete(id);
             }
     }
-    return { actions, organize, update, reset };
+    return { actions, organize, open: openItem, update, reset };
 }
-Object.assign(window, { piExplorer: createExplorer });
+const instances = [];
+Object.assign(window, { piExplorer: {
+        create(options) { const api = createExplorer(options); instances.push(api); return api; },
+        open: (item) => instances.length ? instances[instances.length - 1].open(item) : Promise.resolve()
+    } });
 
 'use strict';
 function createLibraryComponent({ $, el, ask, lab }) {
     const files = $('files'), calls = $('calls'), search = $('artifact-search'), viewer = $('lab');
     const mounted = new Map();
-    const explorer = window.piExplorer({ $, el, ask });
+    const explorer = window.piExplorer.create({ $, el, ask });
+    const openArtifact = (item) => window.piExplorer.open(item);
     let editor = false;
     let session, agent = '', entries = [], stamp = '', tokens = false, filtered = 0;
     function reset() {
@@ -1501,10 +1517,18 @@ function createLibraryComponent({ $, el, ask, lab }) {
         }
     }
     function disclosure(item) {
+        const open = document.createElement('button');
+        open.type = 'button';
+        open.className = 'file-open';
+        open.textContent = 'Open in VS Code';
+        open.hidden = !editor;
+        open.setAttribute('aria-label', `Open ${item.name.split('/').pop()} in VS Code`);
+        open.onclick = () => openArtifact(item);
         const row = document.createElement('details');
         const summary = el('summary'), body = el('pre');
         row.className = item.type === 'Command' ? 'call' : 'file-entry';
         row.dataset.key = item.key;
+        summary.append(open);
         row.append(summary, body);
         let seq = 0, loaded = '';
         const group = item.group || lab.category(item);
@@ -1572,6 +1596,9 @@ function createLibraryComponent({ $, el, ask, lab }) {
         Object.assign(row, { refresh: read });
         return row;
     }
+    function identity(item) {
+        return item.owner ? JSON.stringify([item.owner, item.name]) : '';
+    }
     function elapsed(at, ended, status) {
         const until = ended || (status === 'running' ? Date.now() : 0);
         if (!at || until < at)
@@ -1588,7 +1615,7 @@ function createLibraryComponent({ $, el, ask, lab }) {
         const visible = entries.filter(item => (!agent || agent === item.owner) &&
             (item.type === 'Command' ||
                 !query ||
-                [item.name, item.title, item.type].some(v => v?.toLowerCase().includes(query))));
+                [item.name, item.title, item.owner ? '' : item.type].some(v => v?.toLowerCase().includes(query))));
         const datasets = visible.filter(item => ['tables', 'charts'].includes(lab.category(item)));
         lab.compare(datasets.map(item => item.key));
         if (datasets.length > 1)
@@ -1610,10 +1637,12 @@ function createLibraryComponent({ $, el, ask, lab }) {
             const parent = code ? calls : files;
             const row = mounted.get(item.key) || disclosure(item);
             mounted.set(item.key, row);
-            if (item.onDisk) {
-                row.dataset.source = JSON.stringify([item.owner, item.name]);
-                if (opened.has(row.dataset.source))
-                    row.open = true;
+            if (item.onDisk && opened.has(row.dataset.source = identity(item)))
+                row.open = true;
+            const open = row.querySelector('.file-open');
+            if (open) {
+                open.hidden = !editor || !item.owner || code || !!item.group;
+                open.textContent = item.onDisk ? 'Open in VS Code' : 'Open copy in VS Code';
             }
             keep.add(item.key);
             const rev = JSON.stringify([
@@ -1640,11 +1669,14 @@ function createLibraryComponent({ $, el, ask, lab }) {
                 ]
                     .filter(Boolean)
                     .join(' · ');
-                row.firstElementChild.replaceChildren(el('strong', '', item.name), el('small', '', label));
+                const title = row.firstElementChild;
+                title.replaceChildren(el('strong', '', code ? item.name : item.name.split('/').pop()), el('small', '', label));
                 if (code)
-                    row.firstElementChild.lastElementChild.append(el('span', 'run-time'));
-                else
+                    title.lastElementChild.append(el('span', 'run-time'));
+                else {
+                    title.append(open);
                     explorer.actions(row, item);
+                }
                 if (row.open)
                     void row.refresh();
             }
@@ -2051,8 +2083,8 @@ function createGraphComponent(embedded) {
         const main = selected === 'main';
         const blocks = [];
         if (main && live && state && live.id === state.id) {
-            if (live.summary || live.thinking)
-                blocks.push(['Thinking', live.summary || 'Thinking…']);
+            if (live.summary && live.thinking)
+                blocks.push(['Thinking', live.summary]);
             if (live.text)
                 blocks.push(['Writing…', live.text]);
             for (const row of live.research || [])
@@ -2068,6 +2100,8 @@ function createGraphComponent(embedded) {
                 continue;
             if (child.writing)
                 blocks.push([`${child.title} · Writing…`, child.writing]);
+            if (child.reasoning)
+                blocks.push([`${child.title} · Thinking`, child.reasoning]);
             if (child.liveTools?.length) {
                 for (const tool of child.liveTools)
                     blocks.push([

@@ -11,6 +11,7 @@ type DeskById = {
 type DeskLookup = <K extends string>(id: K) => K extends keyof DeskById ? DeskById[K] : DeskElement;
 type DeskMessage = {type:string; id?:string; [key:string]:unknown};
 type ViewFrame = {teamReply?:boolean; id?:string; request?:number; [key:string]:unknown};
+type ExplorerFile = {key:string; name:string; owner?:string; title?:string; revision?:string|number; onDisk?:boolean; type:string};
 type LiveResearch = {label:string; text:string}[];
 type LivePreview = {
   research?:LiveResearch;
@@ -53,7 +54,7 @@ interface Window {
   piChildChat:typeof createChildChatComponent;
   piExperiments:typeof createExperiments;
   piLibrary:typeof createLibraryComponent;
-  piExplorer:typeof createExplorer;
+  piExplorer:{create:(options:{ $: DeskLookup; el: typeof el; ask: typeof ask }) => ReturnType<typeof createExplorer>; open:(item:ExplorerFile)=>Promise<void>};
   piCanvas:typeof createCanvasComponent;
   piMarkdown:typeof createMarkdownComponent;
   piLinks:typeof createLinksComponent;

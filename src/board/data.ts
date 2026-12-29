@@ -3,7 +3,7 @@ const fs = require('node:fs/promises');
 const { constants } = require('node:fs');
 const path = require('node:path');
 const { projectRun } = require('./swarm');
-const { publicSummary } = require('../shared/live');
+const { publicSummary, summaryDelta } = require('../shared/live');
 const { clean, cleanCommand, commandPreview, callBody, resultBody, BODY } = require('../shared/tool-display');
 import { digest, EVIDENCE } from './run-tracker';
 import { published, register, measurements, metricWindow } from './experiments';
@@ -238,6 +238,8 @@ function terminal(cmd: Command, active: boolean) {
 function parseEvents(run, chunk, previous) {
   const commands = new Map<string, Command>(previous?.commands);
   const writing = new Map<number,string>(previous?.writing);
+  // A child's public reasoning summary, kept per step like its draft text.
+  const reasoning = new Map<number,string>(previous?.reasoning);
   const feed = previous?.feed.slice() || [],
     files = previous?.files.slice() || [];
   const pending = new Map<string, { toolName: string; args: ChildEvent['args'] }>(previous?.pending),
@@ -259,15 +261,26 @@ function parseEvents(run, chunk, previous) {
     // public text; a thinking delta or a tool argument is never a message.
     if (e.type === 'message_update') {
       const part=e.assistantMessageEvent;
-      if (part?.type==='text_delta' && typeof part.delta==='string' && !part.redacted &&
-          !e.message?.redacted && e.message?.display!==false && (!e.message?.role || e.message.role==='assistant')) {
+      const visible=!part?.redacted && !e.message?.redacted && e.message?.display!==false &&
+        (!e.message?.role || e.message.role==='assistant');
+      if (visible && part?.type==='text_delta' && typeof part.delta==='string') {
         if(writing.has(index) || writing.size<64)
           writing.set(index,((writing.get(index) || '')+part.delta).slice(-8000));
+      }
+      // Only the provider's summary channel is displayable. Raw thinking
+      // deltas and signatures never reach a viewer.
+      const thought=summaryDelta({data:part});
+      if (visible && thought) {
+        if(reasoning.has(index) || reasoning.size<64)
+          reasoning.set(index,((reasoning.get(index) || '')+thought).slice(-8000));
       }
       continue;
     }
     if (e.type==='agent_settled' || e.type==='turn_start' ||
-        (e.message?.role==='assistant' && (e.type==='message_end' || e.type==='message_start')))writing.delete(index);
+        (e.message?.role==='assistant' && (e.type==='message_end' || e.type==='message_start'))){
+        writing.delete(index);
+        reasoning.delete(index);
+      }
     const at =
       Number(
         e.message?.timestamp || e.observedAt || e.timestamp || e.ts || run.lastUpdate || run.startedAt
@@ -333,6 +346,7 @@ function parseEvents(run, chunk, previous) {
     files,
     answers,
     writing,
+    reasoning,
     pending,
     commands,
     partial: !!previous?.partial || (!previous && chunk.start > 0) || commands.size >= 512,
@@ -388,6 +402,7 @@ async function collect(records, live = false) {
       for (const f of history.files)
         if (f.index === n.index) add(f.name, f.type, () => ({ text: f.body, clipped: f.clipped }), f.key, {at:f.at});
       if(n.active && history.writing?.has(n.index))n.writing=clean(history.writing.get(n.index));
+      if(n.active && history.reasoning?.has(n.index))n.reasoning=clean(history.reasoning.get(n.index));
       const answer = history.answers?.get(n.index);
       const output = snapshot || answer?.body || recent;
       if (output) {

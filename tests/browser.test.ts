@@ -449,7 +449,9 @@ async function lab(files,values){
 test('Web explorer groups by agent and directory, filters without losing folding, and uses explicit editor links',async()=>{
   const files=[{name:'reports/run 3/summary.md',key:'report',revision:'a',onDisk:true,type:'Report'},
     {name:'reports/run 3/notes.txt',key:'note',type:'Write snapshot'}];
-  const state={id:'s',editor:true,connected:true,main:{key:'main',title:'Main',source:'main'},
+  const mainFiles=[{name:'plan.md',key:'plan',revision:'p',onDisk:true,type:'Report'},
+    {key:'cmd',name:'python train.py',type:'Command'}];
+  const state={id:'s',editor:true,connected:true,main:{key:'main',title:'Main',source:'main',artifacts:mainFiles},
     nodes:[{key:'a',title:'Analyst',parent:'main',artifacts:files}]};
   const requests=[];
   const $=page(graphHtml('demo'),{demoRequest:async m=>{
@@ -466,7 +468,8 @@ test('Web explorer groups by agent and directory, filters without losing folding
   Object.defineProperty($('#editor-mode'),'value',{value:'local',writable:true});
   $('#tab-artifacts').click();
   const folders=$('#files').querySelectorAll('.folder-row');
-  assert.deepEqual([...folders].map(row=>row.firstElementChild.textContent),['Analyst','reports','run 3']);
+  assert.deepEqual([...folders].map(row=>row.firstElementChild.textContent),['Main','Analyst','reports','run 3']);
+  assert.equal($('#calls details').dataset.key,'cmd');
   folders[1].click();
   const filter=$('#artifact-search');
   filter.value='summary';filter.oninput();
@@ -480,7 +483,9 @@ test('Web explorer groups by agent and directory, filters without losing folding
   row.open=true;row.ontoggle();await tick();
   assert.equal(row.querySelector('pre').textContent.trim(),'Preview');
   assert.equal(requests.some(m=>m.action==='editor'),false);
-  row.querySelector('.file-actions button').click();await tick();
+  // The row action does not require expanding the preview first.
+  row.open=false;
+  row.querySelector('summary .file-open').click();await tick();
   assert.equal(requests.at(-1).kind,'file');
   assert.equal(requests.at(-1).file,'report');
   assert.equal(requests.at(-1).path,undefined);
@@ -496,7 +501,9 @@ test('Web explorer groups by agent and directory, filters without losing folding
   assert.equal(requests.at(-1).kind,'workspace');
   mode.value='local';mode.onchange();
   assert.equal(link.getAttribute('href'),'vscode://file/home/my%20user/work/');
-  assert.match($('#files [data-key=note] .file-actions').textContent,/Open copy/);
+  assert.match($('#files [data-key=note] summary .file-open').textContent,/Open copy/);
+  assert.match($('#files [data-key=plan] summary .file-open').textContent,/Open in VS Code/);
+  assert.equal($('#calls [data-key=cmd] summary strong').textContent,'python train.py');
 });
 
 test('plots preserve missing observations, actual offsets and quality notes',async()=>{

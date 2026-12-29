@@ -61,6 +61,8 @@ progress::-webkit-progress-bar{background:transparent}progress::-webkit-progress
 .folder-children{padding-left:12px;border-left:1px solid var(--line);margin-left:5px}
 #side .file-entry summary strong{font-family:inherit}
 .file-actions{display:flex;align-items:center;flex-wrap:wrap;gap:6px;padding:0 0 8px}
+.file-entry>.file-open{flex:none;margin-left:auto;font-size:11px;padding:3px 8px;background:transparent;border:1px solid var(--line);color:var(--blue)}
+.file-entry>.file-open[hidden]{display:none}
 .file-actions button,#editor-folder{font-size:12px;padding:5px 8px}
 #editor-dialog{max-width:min(495px,95vw);padding:20px;overflow-wrap:anywhere}
 #editor-dialog h2{margin:0 0 8px}

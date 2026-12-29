@@ -28,7 +28,7 @@ interface Metrics {
 interface ChildEvent {
   type:string; subagentRunId:string; subagentSource:string; subagentStepIndex:number;
   observedAt?:number; timestamp?:number; ts?:number; toolCallId?:string; toolName?:string;
-  assistantMessageEvent?:{type:string;delta?:string;redacted?:boolean};
+  assistantMessageEvent?:{type:string;delta?:string;redacted?:boolean;data?:Wire};
   result?:Wire;partialResult?:Wire;isError?:boolean;
   args?:{path?:string; message?:string; content?:string;command?:string}; message?:{role:string;redacted?:boolean;display?:boolean;timestamp?:number;content?:string | Wire[];toolCallId?:string;isError?:boolean;stopReason?:string};
 }
